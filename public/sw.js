@@ -89,10 +89,10 @@ self.addEventListener('message', (event) => {
       self.registration.showNotification(title, {
         body,
         tag,
-        icon: icon || '/apple-touch-icon.png',
-        badge: '/icon.svg',
+        icon: icon || '/demo/dashboard/icon-192.png',
+        badge: '/demo/dashboard/icon-48.png',
         renotify: false,
-        data: { url: '/' },
+        data: { url: '/demo/dashboard' },
       })
     )
   }

@@ -32,9 +32,13 @@ export const metadata: Metadata = {
     statusBarStyle: 'black-translucent',
   },
   icons: {
-    icon: '/demo/dashboard/icon.svg',
+    // Raise the number when the drawing changes: browsers hold on to tab icons for weeks
+    icon: [
+      { url: '/demo/dashboard/icon-48.png?v=2', sizes: '48x48', type: 'image/png' },
+      { url: '/demo/dashboard/icon.svg?v=2', sizes: 'any', type: 'image/svg+xml' },
+    ],
     apple: [
-      { url: '/demo/dashboard/apple-touch-icon.png', sizes: '180x180', type: 'image/png' },
+      { url: '/demo/dashboard/apple-touch-icon.png?v=2', sizes: '180x180', type: 'image/png' },
     ],
   },
 }
