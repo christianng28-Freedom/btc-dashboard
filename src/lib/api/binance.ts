@@ -1,4 +1,6 @@
-const BASE_URL = 'https://api.binance.com/api/v3'
+// Binance's host for public market data. api.binance.com refuses US servers, which is
+// where Vercel runs these routes.
+const BASE_URL = 'https://data-api.binance.vision/api/v3'
 
 export interface BinanceTicker {
   symbol: string

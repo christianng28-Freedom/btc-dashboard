@@ -4,7 +4,7 @@ const YF_URL =
   'https://query1.finance.yahoo.com/v8/finance/chart/BTC-USD?range=1d&interval=1d'
 
 const BINANCE_TICKER_URL =
-  'https://api.binance.com/api/v3/ticker/24hr?symbol=BTCUSDT'
+  'https://data-api.binance.vision/api/v3/ticker/24hr?symbol=BTCUSDT'
 
 interface YFMeta {
   regularMarketPrice: number

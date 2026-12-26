@@ -9,12 +9,13 @@ import { aggregateWeekly } from '@/lib/calc/weekly'
  *  - Deep daily history: Yahoo Finance BTC-USD (2014 → today, full OHLCV, one
  *    request) with Binance pagination as fallback (2017 → today).
  *  - Intraday/interval candles: Binance klines (native 1h/4h/1d/1w) with
- *    Bybit as fallback. Routes calling Binance should set
- *    `preferredRegion = 'fra1'` on Vercel to avoid the US geo-block.
+ *    Bybit as fallback. Uses Binance's public market data host, because
+ *    api.binance.com and Bybit both refuse US servers and Vercel ignores
+ *    `preferredRegion` for these routes.
  */
 
 const YF_CHART = 'https://query1.finance.yahoo.com/v8/finance/chart/BTC-USD'
-const BINANCE_KLINES = 'https://api.binance.com/api/v3/klines'
+const BINANCE_KLINES = 'https://data-api.binance.vision/api/v3/klines'
 const BYBIT_KLINES = 'https://api.bybit.com/v5/market/kline'
 
 // Yahoo's BTC-USD series starts 2014-09-17

@@ -2,9 +2,6 @@ import { NextRequest, NextResponse } from 'next/server'
 import { fetchIntervalCandles } from '@/lib/server/candles'
 import type { TimeInterval } from '@/lib/types'
 
-// Binance blocks US datacenter IPs — pin to Frankfurt on Vercel
-export const preferredRegion = 'fra1'
-
 const VALID_INTERVALS: TimeInterval[] = ['1h', '4h', '1d', '1w']
 
 // GET /api/candles?interval=1d&limit=500
