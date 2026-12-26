@@ -1,133 +1,66 @@
 'use client'
+import { Figure } from '@/components/home/ui'
+import { candleDate, dollars } from '@/components/look/series'
+import { type State, Tile, Waiting } from '@/components/look/tiles'
 import { useHalving } from '@/hooks/useHalving'
+import type { OHLCV } from '@/lib/types'
 
-const HALVING_HISTORY = [
-  { halving: '1st', date: '2012-11-28', block: 210000, prePrice: '$12', peak: '$1,163', peakDate: '2013-11-30', daysToPeak: 367 },
-  { halving: '2nd', date: '2016-07-09', block: 420000, prePrice: '$650', peak: '$19,783', peakDate: '2017-12-17', daysToPeak: 526 },
-  { halving: '3rd', date: '2020-05-11', block: 630000, prePrice: '$8,572', peak: '$69,000', peakDate: '2021-11-10', daysToPeak: 548 },
-  { halving: '4th', date: '2024-04-19', block: 840000, prePrice: '$63,500', peak: '?', peakDate: '?', daysToPeak: null },
+const PAST = [
+  { name: '1st', date: '2012-11-28', price: 12, peak: 1163, peakDate: '2013-11-30' },
+  { name: '2nd', date: '2016-07-09', price: 650, peak: 19783, peakDate: '2017-12-17' },
+  { name: '3rd', date: '2020-05-11', price: 8572, peak: 69000, peakDate: '2021-11-10' },
 ]
+const FOURTH = { name: '4th', date: '2024-04-20', price: 63500 }
+const DAY = 86_400_000
+const CYCLE = 1461
+const long = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+const days = (from: string, to: string) => Math.round((Date.parse(to) - Date.parse(from)) / DAY)
 
-function ProgressRing({ pct, size = 120 }: { pct: number; size?: number }) {
-  const r = (size - 16) / 2
-  const circ = 2 * Math.PI * r
-  const offset = circ - (pct / 100) * circ
-  const cx = size / 2
-
-  return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`}>
-      <circle cx={cx} cy={cx} r={r} fill="none" stroke="#1a1a2e" strokeWidth={8} />
-      <circle
-        cx={cx}
-        cy={cx}
-        r={r}
-        fill="none"
-        stroke="#3b82f6"
-        strokeWidth={8}
-        strokeDasharray={circ}
-        strokeDashoffset={offset}
-        strokeLinecap="round"
-        transform={`rotate(-90 ${cx} ${cx})`}
-      />
-      <text x={cx} y={cx - 6} textAnchor="middle" fontSize="18" fontWeight="bold" fontFamily="JetBrains Mono, monospace" fill="#e0e0e0">
-        {pct.toFixed(1)}%
-      </text>
-      <text x={cx} y={cx + 12} textAnchor="middle" fontSize="9" fontFamily="monospace" fill="#666666">
-        EPOCH
-      </text>
-    </svg>
-  )
-}
-
-export function HalvingCountdown() {
-  const { data, isLoading, isError } = useHalving()
-
-  if (isLoading) {
-    return (
-      <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-xl p-5 space-y-4">
-        <div className="text-[10px] text-[#666666] uppercase tracking-widest font-mono">Halving Countdown</div>
-        <div className="flex items-center justify-center h-32 text-[#555566] text-sm font-mono">Loading block data…</div>
-      </div>
-    )
-  }
-
-  if (isError || !data) {
-    return (
-      <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-xl p-5">
-        <div className="text-[10px] text-[#666666] uppercase tracking-widest font-mono mb-2">Halving Countdown</div>
-        <div className="text-xs text-[#ef4444] font-mono">Failed to load block data</div>
-      </div>
-    )
-  }
+/** How far the present cycle has run, above the ones before it, all on one scale of days. */
+export function HalvingCountdown({ candles }: { candles: OHLCV[] }) {
+  const { data, isError } = useHalving()
+  const state: State = data ? 'ready' : isError ? 'error' : 'loading'
+  const since = candles.filter((c) => candleDate(c.time) >= FOURTH.date)
+  const top = since.length ? since.reduce((a, b) => (b.high > a.high ? b : a)) : null
+  const cycles = [...PAST.map((p) => ({ ...p, soFar: false })), ...(top ? [{ ...FOURTH, peak: top.high, peakDate: candleDate(top.time), soFar: true }] : [])]
+  const average = PAST.reduce((sum, p) => sum + days(p.date, p.peakDate), 0) / PAST.length
 
   return (
-    <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-xl p-5 space-y-4">
-      <div className="text-[10px] text-[#666666] uppercase tracking-widest font-mono">Halving Countdown</div>
-
-      {/* Top section */}
-      <div className="flex items-center gap-6">
-        <ProgressRing pct={data.epochProgressPct} size={120} />
-        <div className="space-y-3 flex-1">
-          <div>
-            <div className="text-[10px] text-[#555566] font-mono uppercase tracking-widest">Current Block</div>
-            <div className="text-lg font-bold font-mono text-[#e0e0e0]">{data.blockHeight.toLocaleString()}</div>
+    <Tile tone="gold" className="sm:col-span-2 xl:col-span-4">
+      {data ? (
+        <>
+          <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
+            <Figure big heading label="Next halving" value={`${data.daysToNextHalving.toLocaleString('en-GB')} days`} detail={`About ${long(data.estimatedNextHalvingDate)}, at block 1,050,000`} />
+            <div className="flex flex-wrap gap-x-8 gap-y-3">
+              <Figure label="Through this cycle" value={`${data.epochProgressPct.toFixed(1)}%`} />
+              <Figure label="Current block" value={data.blockHeight.toLocaleString('en-GB')} />
+              <Figure label="Blocks to go" value={data.blocksRemaining.toLocaleString('en-GB')} />
+              <Figure label="Since the last" value={`${data.daysSinceLastHalving.toLocaleString('en-GB')} days`} />
+            </div>
           </div>
-          <div>
-            <div className="text-[10px] text-[#555566] font-mono uppercase tracking-widest">Blocks Until Halving</div>
-            <div className="text-lg font-bold font-mono text-[#f59e0b]">{data.blocksRemaining.toLocaleString()}</div>
+          <div className="mt-6 space-y-4">
+            {cycles.map((c) => {
+              const peak = days(c.date, c.peakDate)
+              const run = c.soFar ? data.daysSinceLastHalving : CYCLE
+              return (
+                <div key={c.name} className="grid items-center gap-x-5 gap-y-1.5 md:grid-cols-[11rem_1fr_18rem]">
+                  <p className="text-sm text-white/85"><span className="font-semibold text-white">{c.name} halving</span> {long(c.date)}</p>
+                  <div className="relative h-3.5 rounded-full bg-black/25" aria-hidden>
+                    <div className="absolute inset-y-0 left-0 rounded-full" style={{ width: `${Math.min(100, (run / CYCLE) * 100)}%`, background: c.soFar ? 'linear-gradient(to right, #ffb14d66, #ffd07a)' : 'rgba(255,255,255,0.16)' }} />
+                    <div className="absolute top-1/2 size-4 -translate-1/2 rounded-full border-2 border-[#3a2a18] bg-white" style={{ left: `${(peak / CYCLE) * 100}%` }} />
+                  </div>
+                  <p className="text-sm text-white/85 tabular-nums">
+                    {dollars(c.price)} to <span className="font-semibold text-white">{dollars(Math.round(c.peak))}</span>, day {peak}{c.soFar && ' so far'}
+                  </p>
+                </div>
+              )
+            })}
           </div>
-          <div>
-            <div className="text-[10px] text-[#555566] font-mono uppercase tracking-widest">Estimated Date</div>
-            <div className="text-sm font-bold font-mono text-[#3b82f6]">{data.estimatedNextHalvingDate}</div>
-          </div>
-        </div>
-      </div>
-
-      {/* Days stats */}
-      <div className="grid grid-cols-2 gap-3">
-        <div className="bg-[#111120] rounded-lg p-3">
-          <div className="text-[9px] text-[#555566] font-mono uppercase tracking-widest">Days Since Last</div>
-          <div className="text-base font-bold font-mono text-[#22c55e]">{data.daysSinceLastHalving.toLocaleString()}</div>
-        </div>
-        <div className="bg-[#111120] rounded-lg p-3">
-          <div className="text-[9px] text-[#555566] font-mono uppercase tracking-widest">Days To Next</div>
-          <div className="text-base font-bold font-mono text-[#f59e0b]">~{data.daysToNextHalving.toLocaleString()}</div>
-        </div>
-      </div>
-
-      {/* Historical table */}
-      <div className="space-y-1">
-        <div className="text-[10px] text-[#444455] font-mono uppercase tracking-widest">Historical Cycles</div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-[10px] font-mono">
-            <thead>
-              <tr className="text-[#444455]">
-                <th className="text-left py-1 pr-2">Event</th>
-                <th className="text-left py-1 pr-2">Date</th>
-                <th className="text-right py-1 pr-2">Price At</th>
-                <th className="text-right py-1 pr-2">Cycle Peak</th>
-                <th className="text-right py-1">Days</th>
-              </tr>
-            </thead>
-            <tbody>
-              {HALVING_HISTORY.map((h) => (
-                <tr key={h.halving} className="border-t border-[#1a1a2e]">
-                  <td className="py-1 pr-2 text-[#3b82f6]">{h.halving}</td>
-                  <td className="py-1 pr-2 text-[#666666]">{h.date}</td>
-                  <td className="py-1 pr-2 text-right text-[#e0e0e0]">{h.prePrice}</td>
-                  <td className="py-1 pr-2 text-right text-[#22c55e]">{h.peak}</td>
-                  <td className="py-1 text-right text-[#f59e0b]">
-                    {h.daysToPeak !== null ? h.daysToPeak : '—'}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        <div className="text-[9px] text-[#333344] font-mono pt-1">
-          avg days to peak: ~480 · next halving block: 1,050,000
-        </div>
-      </div>
-    </div>
+          <p className="mt-5 text-xs leading-relaxed text-white/75">The white dot marks each cycle&apos;s highest price. The first three came about {Math.round(average / 10) * 10} days after the halving. Every bar is one four-year cycle.</p>
+        </>
+      ) : (
+        <Waiting state={state} height={260} />
+      )}
+    </Tile>
   )
 }

@@ -1,30 +1,23 @@
-import { percentileRank, minMax, sigmoid } from './normalization'
+import { percentileRank, minMax, sigmoid, weightedScore } from './normalization'
+import { scoreLabel } from './score-label'
 
 export interface OnChainScoreComponents {
   // Price model scores
   mayerMultipleScore: number
   wmaRatioScore: number
-  // Profitability scores
-  nuplScore: number
-  mvrvScore: number
+  // Profitability scores (null when the input is unavailable)
+  nuplScore: number | null
+  mvrvScore: number | null
   // Cycle position scores
-  rainbowBandScore: number
-  halvingCycleScore: number
+  rainbowBandScore: number | null
+  halvingCycleScore: number | null
   // Valuation score
-  priceVsAthScore: number
+  priceVsAthScore: number | null
   // Composite
   totalScore: number
   label: string
   color: string
   indicatorCount: number
-}
-
-function scoreLabel(score: number): { label: string; color: string } {
-  if (score <= 15) return { label: 'Strong Buy', color: '#22c55e' }
-  if (score <= 35) return { label: 'Buy',         color: '#86efac' }
-  if (score <= 65) return { label: 'Neutral',     color: '#f59e0b' }
-  if (score <= 85) return { label: 'Sell',        color: '#f87171' }
-  return             { label: 'Strong Sell',      color: '#ef4444' }
 }
 
 /**
@@ -73,21 +66,21 @@ export function calcOnChainScore(params: {
   // 3. NUPL: <0=Capitulation(buy), 0-0.25=Hope, 0.25-0.5=Optimism, 0.5-0.75=Belief, >0.75=Euphoria(sell)
   const nuplScore = currentNUPL != null
     ? minMax(currentNUPL, -0.25, 0.75) * 100
-    : 50
+    : null
 
   // 4. MVRV: <1=undervalued(buy), 1-2=fair, 2-3.5=overvalued, >3.5=extreme(sell)
   const mvrvScore = currentMVRV != null
     ? minMax(currentMVRV, 0.8, 3.5) * 100
-    : 50
+    : null
 
   // 5. Rainbow Band: 0=Fire Sale(buy) → 8=Bubble(sell)
   const rainbowBandScore = rainbowBandIndex != null
     ? (rainbowBandIndex / 8) * 100
-    : 50
+    : null
 
   // 6. Halving Cycle Position: peaks at ~37% of cycle (day ~540 = 18m post-halving)
   //    Uses simple bucket scoring based on historical cycle patterns
-  let halvingScore = 50
+  let halvingScore: number | null = null
   if (halvingCyclePos != null) {
     if (halvingCyclePos < 0.10)      halvingScore = 40  // very early
     else if (halvingCyclePos < 0.25) halvingScore = 50  // early bull build
@@ -100,21 +93,22 @@ export function calcOnChainScore(params: {
   // 7. Price vs ATH: at ATH=100(sell), 50% below ATH=35(buy), 80% below=10(strong buy)
   const priceVsAthScore = priceVsAth != null
     ? sigmoid((priceVsAth - 0.6) * 6) * 100
-    : 50
+    : null
 
   // Count how many non-null optional indicators were provided
   const optionalCount = [currentNUPL, currentMVRV, rainbowBandIndex, halvingCyclePos, priceVsAth]
     .filter((v) => v != null).length
   const indicatorCount = 2 + optionalCount
 
-  const totalScore =
-    mayerMultipleScore * 0.17 +
-    wmaRatioScore      * 0.17 +
-    nuplScore          * 0.22 +
-    mvrvScore          * 0.17 +
-    rainbowBandScore   * 0.11 +
-    halvingScore       * 0.09 +
-    priceVsAthScore    * 0.07
+  const totalScore = weightedScore([
+    { score: mayerMultipleScore, weight: 0.17 },
+    { score: wmaRatioScore,      weight: 0.17 },
+    { score: nuplScore,          weight: 0.22 },
+    { score: mvrvScore,          weight: 0.17 },
+    { score: rainbowBandScore,   weight: 0.11 },
+    { score: halvingScore,       weight: 0.09 },
+    { score: priceVsAthScore,    weight: 0.07 },
+  ])
 
   const { label, color } = scoreLabel(totalScore)
 

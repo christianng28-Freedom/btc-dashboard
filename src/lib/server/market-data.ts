@@ -2,12 +2,13 @@ import type { OHLCV } from '@/lib/types'
 import { fetchFearGreed } from '@/lib/api/alternative-me'
 import { fetchGlobal } from '@/lib/api/coingecko'
 import { fetchFREDLatest } from '@/lib/api/fred'
+import { latestYoY } from '@/lib/calc/series-stats'
 import { fetchDailyHistory } from './candles'
 
 /**
- * Server-side market data fetchers for /api/market-state and the analyst
- * agents. Mirrors the per-route fetch logic so agents and the UI read the
- * same upstream sources (CryptoCompare, Bybit→Binance, FRED, CoinMetrics,
+ * Server-side market data fetchers for /api/market-state. Mirrors the
+ * per-route fetch logic so this endpoint and the UI read the same upstream
+ * sources (CryptoCompare, Bybit→Binance, FRED, CoinMetrics,
  * Alternative.me, CoinGecko).
  */
 
@@ -154,7 +155,7 @@ export async function fetchNuplSnapshot(): Promise<NuplSnapshot | null> {
   const start = new Date(Date.now() - 14 * 86400_000).toISOString().slice(0, 10)
   const url = new URL('https://community-api.coinmetrics.io/v4/timeseries/asset-metrics')
   url.searchParams.set('assets', 'btc')
-  url.searchParams.set('metrics', 'CapRealUSD,CapMrktCurUSD')
+  url.searchParams.set('metrics', 'CapMVRVCur')
   url.searchParams.set('frequency', '1d')
   url.searchParams.set('start_time', start)
   url.searchParams.set('page_size', '20')
@@ -170,16 +171,15 @@ export async function fetchNuplSnapshot(): Promise<NuplSnapshot | null> {
   if (!res.ok) throw new Error(`CoinMetrics error: ${res.status}`)
 
   const json = (await res.json()) as {
-    data: Array<{ time: string; CapMrktCurUSD?: string | null; CapRealUSD?: string | null }>
+    data: Array<{ time: string; CapMVRVCur?: string | null }>
   }
-  const rows = json.data.filter((d) => d.CapMrktCurUSD != null && d.CapRealUSD != null)
+  const rows = json.data.filter((d) => d.CapMVRVCur != null)
   const last = rows[rows.length - 1]
   if (!last) return null
-  const mcap = parseFloat(last.CapMrktCurUSD!)
-  const rcap = parseFloat(last.CapRealUSD!)
+  const mvrv = parseFloat(last.CapMVRVCur!)
   return {
-    nupl: mcap > 0 ? (mcap - rcap) / mcap : 0,
-    mvrv: rcap > 0 ? mcap / rcap : 1,
+    nupl: mvrv > 0 ? 1 - 1 / mvrv : 0,
+    mvrv,
     asOf: last.time,
   }
 }
@@ -201,21 +201,18 @@ export async function fetchMacroSnapshot(): Promise<MacroSnapshot> {
 
   const [fedUpper, cpiObs, m2Obs, tenYObs, pceObs, dxyObs] = await Promise.all([
     fetchFREDLatest('DFEDTARU', 1),
-    fetchFREDLatest('CPIAUCSL', 14),
-    fetchFREDLatest('M2SL', 14),
+    fetchFREDLatest('CPIAUCSL', 15),
+    fetchFREDLatest('M2SL', 15),
     fetchFREDLatest('DGS10', 5),
-    fetchFREDLatest('PCEPI', 14),
+    fetchFREDLatest('PCEPI', 15),
     fetchFREDLatest('DTWEXBGS', 5),
   ])
 
-  const yoy = (obs: Array<{ value: number }>): number | null =>
-    obs[0] && obs[12] ? ((obs[0].value - obs[12].value) / obs[12].value) * 100 : null
-
   return {
     fedFundsUpper: fedUpper[0]?.value ?? null,
-    cpiYoY: yoy(cpiObs),
-    pceYoY: yoy(pceObs),
-    m2YoY: yoy(m2Obs),
+    cpiYoY: latestYoY(cpiObs)?.value ?? null,
+    pceYoY: latestYoY(pceObs)?.value ?? null,
+    m2YoY: latestYoY(m2Obs)?.value ?? null,
     tenYearYield: tenYObs[0]?.value ?? null,
     dxy: dxyObs[0]?.value ?? null,
     asOf: new Date().toISOString(),

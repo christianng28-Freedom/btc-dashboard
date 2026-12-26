@@ -124,29 +124,25 @@ export function calcAllFractions(inputs: KellyInputs): KellyFraction[] {
   })
 }
 
-// ─── Seeded PRNG (xorshift128+) ────────────────────────────────────────────
-// Deterministic random numbers so Monte Carlo doesn't jitter on re-render
+// ─── Seeded PRNG (mulberry32) ───────────────────────────────────────────────
+// Deterministic random numbers so Monte Carlo doesn't jitter on re-render.
+// The previous generator was a 64-bit algorithm run on 32-bit integers, which
+// skewed its output and put the median outcome far below the true one.
 
-class Xorshift128Plus {
-  private s0: number
-  private s1: number
+class SeededRandom {
+  private state: number
 
   constructor(seed: number) {
-    this.s0 = seed | 0 || 1
-    this.s1 = (seed * 1664525 + 1013904223) | 0 || 1
+    this.state = seed >>> 0
   }
 
+  /** Uniform in [0, 1). */
   next(): number {
-    let s1 = this.s0
-    const s0 = this.s1
-    this.s0 = s0
-    s1 ^= s1 << 23
-    s1 ^= s1 >> 17
-    s1 ^= s0
-    s1 ^= s0 >> 26
-    this.s1 = s1
-    // Convert to [0, 1)
-    return ((this.s0 + this.s1) >>> 0) / 4294967296
+    this.state = (this.state + 0x6d2b79f5) >>> 0
+    let t = this.state
+    t = Math.imul(t ^ (t >>> 15), t | 1)
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
   }
 
   // Box-Muller transform for standard normal
@@ -190,7 +186,7 @@ export function runMonteCarlo(
   const rfStep = riskFreeRate * dt
 
   const totalSteps = years * stepsPerYear
-  const rng = new Xorshift128Plus(42)
+  const rng = new SeededRandom(42)
 
   // Pre-allocate wealth array
   const wealth = new Float64Array(paths)

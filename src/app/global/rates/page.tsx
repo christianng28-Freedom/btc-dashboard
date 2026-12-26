@@ -1,781 +1,279 @@
 'use client'
-import {
-  ComposedChart,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip,
-  Legend,
-  ReferenceLine,
-  ReferenceArea,
-  ResponsiveContainer,
-  CartesianGrid,
-} from 'recharts'
+import { useMemo } from 'react'
+import { Figure, shortDate } from '@/components/home/ui'
+import { CurveChart } from '@/components/look/CurveChart'
+import { keyFigure } from '@/components/look/KeyFigures'
+import { moveOver, ridge, yearsAgo } from '@/components/look/series'
+import { Group, TabPage } from '@/components/look/TabPage'
+import { ChartTile, stateOf, Tile, Waiting } from '@/components/look/tiles'
+import { useSpan } from '@/components/look/useSpan'
 import { useRatesData } from '@/hooks/useRatesData'
-import { FREDTimeSeriesChart } from '@/components/charts/FREDTimeSeriesChart'
-import { DualAxisChart } from '@/components/charts/DualAxisChart'
-import { MetricHeatmapStrip, type MetricItem } from '@/components/widgets/MetricHeatmapStrip'
-import { YieldCurveSnapshotChart } from '@/components/charts/YieldCurveSnapshotChart'
-import { FedFundsChart } from '@/components/fundamental/FedFundsChart'
-import { TreasuryYieldChart } from '@/components/fundamental/TreasuryYieldChart'
-import type { DataPoint } from '@/app/api/global/rates/route'
+import { signed } from '@/lib/format'
+import { CALENDAR } from '@/lib/markets/calendar'
 
-// ── shared chart styles ────────────────────────────────────────────────────
+const two = (v: number) => `${v.toFixed(2)}%`
+const points = (v: number | null | undefined, over: string) => (v == null ? undefined : `${signed(v, 2, ' points')} ${over}`)
+const spread = (v: number) => signed(v, 2, ' pts')
+const inverted = (v: number) => (v < 0 ? 'Inverted' : 'Not inverted')
+const long = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 
-const CHART_AXIS    = { fill: '#555566', fontSize: 9, fontFamily: 'monospace' } as const
-const CHART_TOOLTIP = {
-  background: '#0d0d14',
-  border: '1px solid #1a1a2e',
-  fontSize: 10,
-  fontFamily: 'monospace',
-} as const
-const CHART_GRID = '#1a1a2e'
+export default function RatesPage() {
+  const query = useRatesData()
+  const { data } = query
+  const { cut, over, control } = useSpan('rates', ['6M', '1Y', '2Y', '5Y', '10Y'], '10Y')
+  const state = stateOf(query)
+  const key = data?.keyRates
+  const snap = data?.snapshot
+  const real = data?.realRates.latest
+  const credit = data?.credit.latest
+  const move = data?.move.latest
+  const five = snap?.points.find((p) => p.maturity === '5Y')?.current
+  const lower = key?.fedFundsLower[key.fedFundsLower.length - 1]?.value
 
-// ── inline chart — yield curve spreads history ────────────────────────────
+  const gap = data?.spreads.latest.spread10y2y.value ?? 0
 
-interface YCHistoryProps {
-  data10y2y: DataPoint[]
-  data10y3m: DataPoint[]
-  recessionBands: Array<{ start: string; end: string }>
-  isLoading?: boolean
-  isError?: boolean
-}
+  const today = new Date().toISOString().slice(0, 10)
+  const meeting = CALENDAR.find((e) => e.category === 'fomc' && e.date >= today)
+  const days = meeting && Math.round((Date.parse(meeting.date) - Date.parse(today)) / 86_400_000)
 
-function YieldCurveHistoryChart({
-  data10y2y,
-  data10y3m,
-  recessionBands,
-  isLoading,
-  isError,
-}: YCHistoryProps) {
-  const height = 240
+  const wide = { state, className: 'sm:col-span-2' }
+  const full = { state, className: 'sm:col-span-2 xl:col-span-4' }
 
-  const body = () => {
-    if (isLoading) {
-      return (
-        <div
-          className="flex items-center justify-center text-[#555566] text-xs font-mono"
-          style={{ height }}
-        >
-          Loading…
-        </div>
-      )
-    }
-    if (isError || (data10y2y.length === 0 && data10y3m.length === 0)) {
-      return (
-        <div
-          className="flex items-center justify-center border border-dashed border-[#1a1a2e] rounded-lg"
-          style={{ height }}
-        >
-          <div className="text-[10px] font-mono text-[#444455]">
-            {isError ? 'Failed to load data' : 'No data'}
-          </div>
-        </div>
-      )
-    }
-
-    const dateSet = new Set([...data10y2y.map((p) => p.date), ...data10y3m.map((p) => p.date)])
-    const map2y   = new Map(data10y2y.map((p) => [p.date, p.value]))
-    const map3m   = new Map(data10y3m.map((p) => [p.date, p.value]))
-    const sorted  = Array.from(dateSet).sort()
-    const step    = Math.max(1, Math.floor(sorted.length / 300))
-    const merged  = sorted
-      .filter((_, i) => i % step === 0 || i === sorted.length - 1)
-      .map((date) => ({
-        date,
-        '10Y-2Y': map2y.get(date),
-        '10Y-3M': map3m.get(date),
-      }))
-
-    return (
-      <ResponsiveContainer width="100%" height={height}>
-        <ComposedChart data={merged} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
-          <XAxis
-            dataKey="date"
-            tick={CHART_AXIS}
-            tickLine={false}
-            axisLine={false}
-            tickFormatter={(d: string) => d.slice(0, 7)}
-            interval="preserveStartEnd"
-          />
-          <YAxis
-            tick={CHART_AXIS}
-            tickLine={false}
-            axisLine={false}
-            tickFormatter={(v) => `${v}%`}
-            width={40}
-          />
-          <Tooltip
-            formatter={(v: unknown, name: string | number | undefined) => [
-              `${(v as number).toFixed(2)}%`,
-              name,
-            ]}
-            labelFormatter={(l) => l as string}
-            contentStyle={CHART_TOOLTIP}
-            labelStyle={{ color: '#666' }}
-          />
-          <Legend wrapperStyle={{ fontSize: 9, fontFamily: 'monospace', color: '#555566' }} />
-          {/* NBER recession bands */}
-          {recessionBands.map(({ start, end }, i) => (
-            <ReferenceArea key={i} x1={start} x2={end} fill="#888888" fillOpacity={0.08} />
-          ))}
-          {/* Red shading for inversion zone (below zero) */}
-          <ReferenceArea y1={-5} y2={0} fill="#ef4444" fillOpacity={0.07} />
-          <ReferenceLine
-            y={0}
-            stroke="#ef4444"
-            strokeDasharray="3 3"
-            label={{ value: '0', position: 'insideTopRight', fill: '#ef4444', fontSize: 9, fontFamily: 'monospace' }}
-          />
-          <Line
-            type="monotone"
-            dataKey="10Y-2Y"
-            stroke="#3b82f6"
-            strokeWidth={1.5}
-            dot={false}
-            connectNulls
-          />
-          <Line
-            type="monotone"
-            dataKey="10Y-3M"
-            stroke="#f59e0b"
-            strokeWidth={1.5}
-            dot={false}
-            connectNulls
-            strokeDasharray="4 2"
-          />
-        </ComposedChart>
-      </ResponsiveContainer>
-    )
-  }
+  const ridges = useMemo(() => {
+    if (!data) return null
+    const from = yearsAgo(10)
+    const k = data.keyRates
+    return [
+      ridge('Fed funds', k.fedFunds, two, 365, from),
+      ridge('2-year', k.y2, two, 365, from),
+      ridge('10-year', k.y10, two, 365, from),
+      ridge('30-year', k.y30, two, 365, from),
+      ridge('10-year real', data.realRates.tipsReal10y, two, 365, from),
+      ridge('breakeven', data.realRates.breakeven10y, two, 365, from),
+      ridge('10y less 2y', data.spreads.spread10y2y, spread, 365, from),
+    ]
+  }, [data])
 
   return (
-    <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-xl p-5 space-y-3">
-      <div>
-        <div className="text-xs font-bold text-[#e0e0e0] font-mono">Yield Curve History</div>
-        <div className="text-[10px] text-[#555566] font-mono">
-          10Y-2Y and 10Y-3M Treasury spreads — red shading = inversion zone (below 0), grey bars = NBER recessions
-        </div>
-      </div>
-      {body()}
-      <div className="text-[9px] font-mono text-[#333344]">Source: FRED (T10Y2Y, T10Y3M, USREC)</div>
-    </div>
-  )
-}
-
-// ── inline chart — credit spreads with zone reference lines ──────────────
-
-interface CreditProps {
-  hyOas: DataPoint[]
-  igOas: DataPoint[]
-  isLoading?: boolean
-  isError?: boolean
-}
-
-function CreditSpreadChart({ hyOas, igOas, isLoading, isError }: CreditProps) {
-  const height = 240
-
-  const body = () => {
-    if (isLoading) {
-      return (
-        <div
-          className="flex items-center justify-center text-[#555566] text-xs font-mono"
-          style={{ height }}
-        >
-          Loading…
-        </div>
-      )
-    }
-    if (isError || (hyOas.length === 0 && igOas.length === 0)) {
-      return (
-        <div
-          className="flex items-center justify-center border border-dashed border-[#1a1a2e] rounded-lg"
-          style={{ height }}
-        >
-          <div className="text-[10px] font-mono text-[#444455]">
-            {isError ? 'Failed to load data' : 'No data'}
-          </div>
-        </div>
-      )
-    }
-
-    const dateSet = new Set([...hyOas.map((p) => p.date), ...igOas.map((p) => p.date)])
-    const hyMap   = new Map(hyOas.map((p) => [p.date, p.value]))
-    const igMap   = new Map(igOas.map((p) => [p.date, p.value]))
-    const sorted  = Array.from(dateSet).sort()
-    const step    = Math.max(1, Math.floor(sorted.length / 300))
-    const merged  = sorted
-      .filter((_, i) => i % step === 0 || i === sorted.length - 1)
-      .map((date) => ({
-        date,
-        'HY OAS': hyMap.get(date),
-        'IG OAS': igMap.get(date),
-      }))
-
-    return (
-      <ResponsiveContainer width="100%" height={height}>
-        <ComposedChart data={merged} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
-          <XAxis
-            dataKey="date"
-            tick={CHART_AXIS}
-            tickLine={false}
-            axisLine={false}
-            tickFormatter={(d: string) => d.slice(0, 7)}
-            interval="preserveStartEnd"
-          />
-          <YAxis
-            tick={CHART_AXIS}
-            tickLine={false}
-            axisLine={false}
-            tickFormatter={(v) => `${v}%`}
-            width={44}
-          />
-          <Tooltip
-            formatter={(v: unknown, name: string | number | undefined) => [
-              `${(v as number).toFixed(2)}% (${Math.round((v as number) * 100)} bps)`,
-              name,
-            ]}
-            labelFormatter={(l) => l as string}
-            contentStyle={CHART_TOOLTIP}
-            labelStyle={{ color: '#666' }}
-          />
-          <Legend wrapperStyle={{ fontSize: 9, fontFamily: 'monospace', color: '#555566' }} />
-          {/* HY OAS zone lines */}
-          <ReferenceLine
-            y={3.5}
-            stroke="#22c55e"
-            strokeDasharray="4 4"
-            label={{ value: 'HY tight', position: 'insideTopLeft', fill: '#22c55e', fontSize: 8, fontFamily: 'monospace' }}
-          />
-          <ReferenceLine
-            y={6.0}
-            stroke="#f59e0b"
-            strokeDasharray="4 4"
-            label={{ value: 'HY wide', position: 'insideTopLeft', fill: '#f59e0b', fontSize: 8, fontFamily: 'monospace' }}
-          />
-          <ReferenceLine
-            y={9.0}
-            stroke="#ef4444"
-            strokeDasharray="4 4"
-            label={{ value: 'HY extreme', position: 'insideTopLeft', fill: '#ef4444', fontSize: 8, fontFamily: 'monospace' }}
-          />
-          <Line
-            type="monotone"
-            dataKey="HY OAS"
-            stroke="#ef4444"
-            strokeWidth={1.5}
-            dot={false}
-            connectNulls
-          />
-          <Line
-            type="monotone"
-            dataKey="IG OAS"
-            stroke="#3b82f6"
-            strokeWidth={1.5}
-            dot={false}
-            connectNulls
-            strokeDasharray="4 2"
-          />
-        </ComposedChart>
-      </ResponsiveContainer>
-    )
-  }
-
-  return (
-    <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-xl p-5 space-y-3">
-      <div>
-        <div className="text-xs font-bold text-[#e0e0e0] font-mono">Credit Spreads</div>
-        <div className="text-[10px] text-[#555566] font-mono">
-          Option-adjusted spreads over Treasuries — wider = more stress, tighter = risk-on
-        </div>
-      </div>
-      {body()}
-      <div className="text-[9px] font-mono text-[#333344]">
-        Source: FRED (BAMLH0A0HYM2, BAMLC0A0CM)
-      </div>
-    </div>
-  )
-}
-
-// ── section header ─────────────────────────────────────────────────────────
-
-function SectionHeader({ title, description }: { title: string; description?: string }) {
-  return (
-    <div>
-      <h2 className="text-[9px] font-semibold uppercase tracking-[0.15em] text-[#444455]">
-        {title}
-      </h2>
-      {description && (
-        <p className="text-[10px] text-[#555566] font-mono mt-0.5">{description}</p>
-      )}
-    </div>
-  )
-}
-
-// ── MOVE index chart ───────────────────────────────────────────────────────
-
-interface MOVEChartProps {
-  data: DataPoint[]
-  isLoading?: boolean
-  isError?: boolean
-}
-
-function MOVEChart({ data, isLoading, isError }: MOVEChartProps) {
-  const height = 240
-
-  const body = () => {
-    if (isLoading) {
-      return (
-        <div className="flex items-center justify-center text-[#555566] text-xs font-mono" style={{ height }}>
-          Loading…
-        </div>
-      )
-    }
-    if (isError || data.length === 0) {
-      return (
-        <div className="flex items-center justify-center border border-dashed border-[#1a1a2e] rounded-lg" style={{ height }}>
-          <div className="text-[10px] font-mono text-[#444455]">
-            {isError ? 'Failed to load data' : 'No data'}
-          </div>
-        </div>
-      )
-    }
-
-    const step = Math.max(1, Math.floor(data.length / 300))
-    const sampled = data.filter((_, i) => i % step === 0 || i === data.length - 1)
-
-    return (
-      <ResponsiveContainer width="100%" height={height}>
-        <ComposedChart data={sampled} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
-          <XAxis
-            dataKey="date"
-            tick={CHART_AXIS}
-            tickLine={false}
-            axisLine={false}
-            tickFormatter={(d: string) => d.slice(0, 7)}
-            interval="preserveStartEnd"
-          />
-          <YAxis
-            tick={CHART_AXIS}
-            tickLine={false}
-            axisLine={false}
-            width={36}
-          />
-          <Tooltip
-            formatter={(v: unknown) => [`${(v as number).toFixed(1)}`, 'MOVE']}
-            labelFormatter={(l) => l as string}
-            contentStyle={CHART_TOOLTIP}
-            labelStyle={{ color: '#666' }}
-          />
-          {/* Zone reference lines */}
-          <ReferenceLine
-            y={60}
-            stroke="#22c55e"
-            strokeDasharray="4 4"
-            label={{ value: 'Calm <60', position: 'insideTopLeft', fill: '#22c55e', fontSize: 8, fontFamily: 'monospace' }}
-          />
-          <ReferenceLine
-            y={100}
-            stroke="#f59e0b"
-            strokeDasharray="4 4"
-            label={{ value: 'Elevated 80-100', position: 'insideTopLeft', fill: '#f59e0b', fontSize: 8, fontFamily: 'monospace' }}
-          />
-          <ReferenceLine
-            y={120}
-            stroke="#ef4444"
-            strokeDasharray="4 4"
-            label={{ value: 'Stressed >120', position: 'insideTopLeft', fill: '#ef4444', fontSize: 8, fontFamily: 'monospace' }}
-          />
-          <Line
-            type="monotone"
-            dataKey="value"
-            stroke="#a78bfa"
-            strokeWidth={1.5}
-            dot={false}
-            connectNulls
-          />
-        </ComposedChart>
-      </ResponsiveContainer>
-    )
-  }
-
-  return (
-    <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-xl p-5 space-y-3">
-      <div>
-        <div className="text-xs font-bold text-[#e0e0e0] font-mono">ICE BofAML MOVE Index (^MOVE)</div>
-        <div className="text-[10px] text-[#555566] font-mono">
-          Bond market implied volatility — 1-month options on 2Y, 5Y, 10Y & 30Y Treasuries. High = rate uncertainty, Low = complacency.
-        </div>
-      </div>
-      {body()}
-      <div className="text-[9px] font-mono text-[#333344]">Source: Yahoo Finance (^MOVE) · Delayed quote</div>
-    </div>
-  )
-}
-
-// ── page ───────────────────────────────────────────────────────────────────
-
-export default function TreasuryRatesPage() {
-  const { data, isLoading, isError } = useRatesData()
-
-  const snap      = data?.snapshot
-  const spreads   = data?.spreads
-  const keyRates  = data?.keyRates
-
-  // Build { date, upper, lower }[] for FedFundsChart
-  const fedFundsRangeData = (() => {
-    const upperArr = keyRates?.fedFunds ?? []
-    const lowerArr = keyRates?.fedFundsLower ?? []
-    const lowerMap = new Map(lowerArr.map((p) => [p.date, p.value]))
-    return upperArr
-      .filter((p) => lowerMap.has(p.date))
-      .map((p) => ({ date: p.date, upper: p.value, lower: lowerMap.get(p.date)! }))
-  })()
-  const credit    = data?.credit
-  const realRates = data?.realRates
-  const move      = data?.move
-  const recBands  = data?.recessionBands ?? []
-
-  // ── Snapshot stat cards ─────────────────────────────────────────────────
-  const snapshotMetrics: MetricItem[] = [
-    {
-      label: '2Y Yield',
-      value: keyRates ? `${keyRates.latest.y2.value}%` : '—',
-      rawValue: keyRates?.latest.y2.value,
-      change: keyRates?.latest.y2.change,
-      colorScheme: 'neutral',
-      sub: keyRates?.latest.y2.date.slice(0, 7),
-    },
-    {
-      label: '5Y Yield',
-      value: snap?.points.find((p) => p.maturity === '5Y')?.current != null
-        ? `${snap.points.find((p) => p.maturity === '5Y')!.current!.toFixed(2)}%`
-        : '—',
-      rawValue: snap?.points.find((p) => p.maturity === '5Y')?.current ?? undefined,
-      colorScheme: 'neutral',
-      sub: snap?.currentDate.slice(0, 7),
-    },
-    {
-      label: '10Y Yield',
-      value: keyRates ? `${keyRates.latest.y10.value}%` : '—',
-      rawValue: keyRates?.latest.y10.value,
-      change: keyRates?.latest.y10.change,
-      colorScheme: 'neutral',
-      sub: keyRates?.latest.y10.date.slice(0, 7),
-    },
-    {
-      label: '30Y Yield',
-      value: keyRates ? `${keyRates.latest.y30.value}%` : '—',
-      rawValue: keyRates?.latest.y30.value,
-      change: keyRates?.latest.y30.change,
-      colorScheme: 'neutral',
-      sub: keyRates?.latest.y30.date.slice(0, 7),
-    },
-    {
-      label: '10Y-2Y Spread',
-      value: spreads
-        ? `${spreads.latest.spread10y2y.value >= 0 ? '+' : ''}${spreads.latest.spread10y2y.value}%`
-        : '—',
-      rawValue: spreads?.latest.spread10y2y.value,
-      change: spreads?.latest.spread10y2y.change,
-      colorScheme: 'green-red',
-      thresholds: { low: -0.25, high: 0.5 },
-      sub: spreads?.latest.spread10y2y.value != null
-        ? spreads.latest.spread10y2y.value < 0 ? 'Inverted' : 'Normal'
-        : '',
-    },
-    {
-      label: '10Y-3M Spread',
-      value: spreads
-        ? `${spreads.latest.spread10y3m.value >= 0 ? '+' : ''}${spreads.latest.spread10y3m.value}%`
-        : '—',
-      rawValue: spreads?.latest.spread10y3m.value,
-      change: spreads?.latest.spread10y3m.change,
-      colorScheme: 'green-red',
-      thresholds: { low: -0.25, high: 0.5 },
-      sub: spreads?.latest.spread10y3m.value != null
-        ? spreads.latest.spread10y3m.value < 0 ? 'Inverted' : 'Normal'
-        : '',
-    },
-  ]
-
-  // ── Key Rates stat cards ────────────────────────────────────────────────
-  const keyRateMetrics: MetricItem[] = [
-    {
-      label: 'Fed Funds',
-      value: keyRates ? `${keyRates.latest.fedFunds.value}%` : '—',
-      rawValue: keyRates?.latest.fedFunds.value,
-      colorScheme: 'neutral',
-      sub: 'Upper bound',
-    },
-    {
-      label: '2Y Treasury',
-      value: keyRates ? `${keyRates.latest.y2.value}%` : '—',
-      rawValue: keyRates?.latest.y2.value,
-      change: keyRates?.latest.y2.change,
-      colorScheme: 'neutral',
-      sub: keyRates?.latest.y2.date.slice(0, 7),
-    },
-    {
-      label: '10Y Treasury',
-      value: keyRates ? `${keyRates.latest.y10.value}%` : '—',
-      rawValue: keyRates?.latest.y10.value,
-      change: keyRates?.latest.y10.change,
-      colorScheme: 'neutral',
-      sub: 'Benchmark rate',
-    },
-    {
-      label: '20Y Treasury',
-      value: keyRates ? `${keyRates.latest.y20.value}%` : '—',
-      rawValue: keyRates?.latest.y20.value,
-      change: keyRates?.latest.y20.change,
-      colorScheme: 'neutral',
-      sub: keyRates?.latest.y20.date.slice(0, 7),
-    },
-    {
-      label: '30Y Treasury',
-      value: keyRates ? `${keyRates.latest.y30.value}%` : '—',
-      rawValue: keyRates?.latest.y30.value,
-      change: keyRates?.latest.y30.change,
-      colorScheme: 'neutral',
-      sub: 'Long bond',
-    },
-    {
-      label: 'SOFR',
-      value: keyRates ? `${keyRates.latest.sofr.value}%` : '—',
-      rawValue: keyRates?.latest.sofr.value,
-      colorScheme: 'neutral',
-      sub: 'Overnight rate',
-    },
-  ]
-
-  // ── Credit stat cards ───────────────────────────────────────────────────
-  const creditMetrics: MetricItem[] = [
-    {
-      label: 'HY OAS',
-      value: credit ? `${credit.latest.hyOas.value}%` : '—',
-      rawValue: credit?.latest.hyOas.value,
-      change: credit?.latest.hyOas.change,
-      colorScheme: 'red-green',
-      thresholds: { low: 3.5, high: 6.0 },
-      sub: credit?.latest.hyOas.value != null
-        ? credit.latest.hyOas.value < 3.5
-          ? 'Tight — risk-on'
-          : credit.latest.hyOas.value < 6.0
-          ? 'Normal'
-          : 'Wide — stress'
-        : '',
-    },
-    {
-      label: 'IG OAS',
-      value: credit ? `${credit.latest.igOas.value}%` : '—',
-      rawValue: credit?.latest.igOas.value,
-      change: credit?.latest.igOas.change,
-      colorScheme: 'red-green',
-      thresholds: { low: 1.2, high: 2.0 },
-      sub: credit?.latest.igOas.value != null
-        ? credit.latest.igOas.value < 1.2
-          ? 'Tight'
-          : credit.latest.igOas.value < 2.0
-          ? 'Normal'
-          : 'Wide'
-        : '',
-    },
-  ]
-
-  // ── Real Rates stat cards ───────────────────────────────────────────────
-  const realRateMetrics: MetricItem[] = [
-    {
-      label: '10Y Real Yield',
-      value: realRates
-        ? `${realRates.latest.tipsReal10y.value >= 0 ? '+' : ''}${realRates.latest.tipsReal10y.value}%`
-        : '—',
-      rawValue: realRates?.latest.tipsReal10y.value,
-      change: realRates?.latest.tipsReal10y.change,
-      colorScheme: 'neutral',
-      sub: '10Y TIPS real yield',
-    },
-    {
-      label: '10Y Breakeven',
-      value: realRates ? `${realRates.latest.breakeven10y.value}%` : '—',
-      rawValue: realRates?.latest.breakeven10y.value,
-      change: realRates?.latest.breakeven10y.change,
-      colorScheme: 'red-green',
-      thresholds: { low: 2.0, high: 2.8 },
-      sub: 'Inflation expectations',
-    },
-  ]
-
-  return (
-    <div className="p-6 max-w-7xl mx-auto space-y-10">
-
-      {/* Page header */}
-      <div>
-        <h1 className="text-2xl font-bold text-[#e0e0e0]">Treasury & Rates</h1>
-        <p className="text-sm text-[#666] mt-0.5">
-          Yield curve, key rates, credit conditions & real rates — US fixed income via FRED
-        </p>
-      </div>
-
-      {/* ── Fed Policy & 10Y Benchmark ───────────────────────────────────── */}
-      <section className="space-y-4">
-        <SectionHeader
-          title="Fed Policy & 10Y Benchmark"
-          description="The two pivotal rates: Fed Funds target range set by the FOMC, and the 10-year Treasury — the global risk-free benchmark."
-        />
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <FedFundsChart
-            data={fedFundsRangeData}
-            isLoading={isLoading}
-            isError={isError}
-          />
-          <TreasuryYieldChart
-            data={keyRates?.y10 ?? []}
-            isLoading={isLoading}
-            isError={isError}
-          />
-        </div>
-      </section>
-
-      {/* ── Yield Curve Snapshot ──────────────────────────────────────────── */}
-      <section className="space-y-4">
-        <SectionHeader
-          title="Yield Curve Snapshot"
-          description="Current term structure of US Treasury yields vs 1Y and 2Y ago. Red dots indicate where the curve inverts."
-        />
-        <MetricHeatmapStrip metrics={snapshotMetrics} />
-        <YieldCurveSnapshotChart
-          points={snap?.points ?? []}
-          currentDate={snap?.currentDate ?? ''}
-          oneYearAgoDate={snap?.oneYearAgoDate ?? ''}
-          twoYearsAgoDate={snap?.twoYearsAgoDate ?? ''}
-          isLoading={isLoading}
-          isError={isError}
-        />
-      </section>
-
-      {/* ── Yield Curve History ───────────────────────────────────────────── */}
-      <section className="space-y-4">
-        <SectionHeader
-          title="Yield Curve History"
-          description="10Y-2Y and 10Y-3M spreads over time — inversion (below 0) historically precedes recession by 12-18 months."
-        />
-        <YieldCurveHistoryChart
-          data10y2y={spreads?.spread10y2y ?? []}
-          data10y3m={spreads?.spread10y3m ?? []}
-          recessionBands={recBands}
-          isLoading={isLoading}
-          isError={isError}
-        />
-      </section>
-
-      {/* ── Key Rates ─────────────────────────────────────────────────────── */}
-      <section className="space-y-4">
-        <SectionHeader
-          title="Key Rates"
-          description="Federal Funds upper bound, treasury yields, and SOFR overnight rate — all in annualised % terms."
-        />
-        <MetricHeatmapStrip metrics={keyRateMetrics} />
-        <FREDTimeSeriesChart
-          title="Key Rates — Historical"
-          description="Fed Funds (upper bound), 2Y, 10Y, 20Y, 30Y Treasury yields, and SOFR"
-          height={260}
-          series={[
-            { key: 'fedFunds', label: 'Fed Funds', color: '#ef4444', data: keyRates?.fedFunds ?? [] },
-            { key: 'y2',       label: '2Y',        color: '#f59e0b', data: keyRates?.y2       ?? [] },
-            { key: 'y10',      label: '10Y',       color: '#3b82f6', data: keyRates?.y10      ?? [] },
-            { key: 'y20',      label: '20Y',       color: '#8b5cf6', data: keyRates?.y20      ?? [] },
-            { key: 'y30',      label: '30Y',       color: '#10b981', data: keyRates?.y30      ?? [] },
-            { key: 'sofr',     label: 'SOFR',      color: '#06b6d4', data: keyRates?.sofr     ?? [] },
+    <TabPage
+      tab="rates"
+      title="Interest rates"
+      lead={
+        key && lower != null
+          ? `The Fed's range is ${lower.toFixed(2)}% to ${two(key.latest.fedFunds.value)}. The 10-year Treasury pays ${two(key.latest.y10.value)}, ${Math.abs(gap).toFixed(2)} points ${gap < 0 ? 'less' : 'more'} than the 2-year.`
+          : 'What the Fed charges, what governments pay to borrow, and what lenders ask on top.'
+      }
+      ridges={ridges}
+      years={10}
+      caption="Teal is higher than a year ago, orange lower."
+      span={control}
+      figuresNote={`Change ${over}.`}
+      figures={[
+        keyFigure('Fed funds', cut(key?.fedFunds), two, 'points', 2),
+        keyFigure('2-year', cut(key?.y2), two, 'points', 2),
+        keyFigure('10-year', cut(key?.y10), two, 'points', 2),
+        keyFigure('30-year', cut(key?.y30), two, 'points', 2),
+        keyFigure('10-year less 2-year', cut(data?.spreads.spread10y2y), (v) => signed(v, 2), 'points', 2),
+        keyFigure('10-year, real', cut(data?.realRates.tipsReal10y), two, 'points', 2),
+      ]}
+    >
+      <Group title="The two rates that matter most" nav="Fed and 10-year">
+        <ChartTile
+          {...wide}
+          tone="gold"
+          label="Fed funds target range"
+          value={key && lower != null ? `${lower.toFixed(2)}–${two(key.latest.fedFunds.value)}` : undefined}
+          detail={meeting && `Next decision ${shortDate(meeting.date)}, ${days === 0 ? 'today' : `in ${days} day${days === 1 ? '' : 's'}`}`}
+          lines={[
+            { name: 'Top of range', data: cut(key?.fedFunds), kind: 'step', color: '#ffd07a' },
+            { name: 'Bottom', data: cut(key?.fedFundsLower), kind: 'step', color: '#b98a3a' },
           ]}
-          formatY={(v) => `${v.toFixed(2)}%`}
-          source="FRED: DFEDTARU, DGS2, DGS10, DGS20, DGS30, SOFR"
-          isLoading={isLoading}
-          isError={isError}
+          height={200}
+          format={two}
+          axis={(v) => `${v}%`}
+          zero
+          source="FRED: DFEDTARU and DFEDTARL"
+          sourceHref="https://fred.stlouisfed.org/series/DFEDTARU"
         />
-      </section>
+        <ChartTile
+          {...wide}
+          tone="violet"
+          label="10-year Treasury yield"
+          value={key && two(key.latest.y10.value)}
+          detail={points(moveOver(key?.y10, 90), 'over 90 days')}
+          lines={[{ name: '10-year', data: cut(key?.y10), kind: 'area' }]}
+          height={200}
+          format={two}
+          axis={(v) => `${v}%`}
+          marks={[{ y: 5, label: '5%, high' }, { y: 3, label: '3%, neutral' }]}
+          note="The benchmark other assets are priced against. A high yield makes Bitcoin and growth stocks harder to justify."
+          source="FRED: DGS10"
+          sourceHref="https://fred.stlouisfed.org/series/DGS10"
+        />
+      </Group>
 
-      {/* ── Credit Conditions ─────────────────────────────────────────────── */}
-      <section className="space-y-4">
-        <SectionHeader
-          title="Credit Conditions"
-          description="High Yield and Investment Grade option-adjusted spreads over Treasuries. Wider spreads = more credit stress."
-        />
-        <MetricHeatmapStrip metrics={creditMetrics} />
-        <CreditSpreadChart
-          hyOas={credit?.hyOas ?? []}
-          igOas={credit?.igOas ?? []}
-          isLoading={isLoading}
-          isError={isError}
-        />
-      </section>
-
-      {/* ── MOVE Index ────────────────────────────────────────────────────── */}
-      <section className="space-y-4">
-        <SectionHeader
-          title="MOVE Index"
-          description="Bond market implied volatility — the rate equivalent of VIX."
-        />
-        {move?.latest && (
-          <MetricHeatmapStrip metrics={[{
-            label: 'MOVE Index',
-            value: move.latest.value.toFixed(1),
-            rawValue: move.latest.value,
-            change: move.latest.change,
-            colorScheme: 'red-green',
-            thresholds: { low: 60, high: 120 },
-            sub: move.latest.value < 60 ? 'Calm' : move.latest.value < 100 ? 'Elevated' : 'Stressed',
-          }]} />
-        )}
-        <MOVEChart
-          data={move?.history ?? []}
-          isLoading={isLoading}
-          isError={isError}
-        />
-      </section>
-
-      {/* ── Real Rates & Inflation Expectations ───────────────────────────── */}
-      <section className="space-y-4">
-        <SectionHeader
-          title="Real Rates & Inflation Expectations"
-          description="10Y TIPS real yield and 10Y breakeven inflation rate (market's inflation expectation). Nominal yield ≈ Real yield + Breakeven."
-        />
-        <MetricHeatmapStrip metrics={realRateMetrics} />
-        <DualAxisChart
-          title="10Y Real Yield vs 10Y Breakeven Inflation"
-          description="TIPS-implied real yield (left) and market breakeven inflation expectation (right)"
-          height={260}
-          left={{
-            key: 'tipsReal10y',
-            label: '10Y TIPS Real Yield',
-            color: '#3b82f6',
-            data: realRates?.tipsReal10y ?? [],
-            type: 'line',
-            formatY: (v) => `${v.toFixed(2)}%`,
-            yAxisId: 'left',
-          }}
-          right={{
-            key: 'breakeven10y',
-            label: '10Y Breakeven Inflation',
-            color: '#ef4444',
-            data: realRates?.breakeven10y ?? [],
-            type: 'area',
-            formatY: (v) => `${v.toFixed(2)}%`,
-            yAxisId: 'right',
-          }}
-          referenceLines={[
-            { y: 0,   yAxisId: 'left',  label: '0% real',    color: '#555566' },
-            { y: 2.0, yAxisId: 'right', label: '2% target',  color: '#f59e0b' },
+      <Group title="The yield curve">
+        <Tile tone="ocean" className="sm:col-span-2 xl:col-span-4">
+          <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+            <Figure
+              label="Treasury yields by maturity"
+              value={data ? inverted(data.spreads.latest.spread10y2y.value) : '…'}
+              detail={data && `10-year ${spread(data.spreads.latest.spread10y2y.value)} against the 2-year, ${spread(data.spreads.latest.spread10y3m.value)} against the 3-month`}
+              big
+              heading
+            />
+            {key && (
+              <div className="flex flex-wrap gap-x-7 gap-y-3">
+                <Figure label="2-year" value={two(key.latest.y2.value)} detail={points(key.latest.y2.change, 'on the day')} />
+                {five != null && <Figure label="5-year" value={two(five)} />}
+                <Figure label="10-year" value={two(key.latest.y10.value)} detail={points(key.latest.y10.change, 'on the day')} />
+                <Figure label="30-year" value={two(key.latest.y30.value)} detail={points(key.latest.y30.change, 'on the day')} />
+              </div>
+            )}
+          </div>
+          <div className="mt-4">
+            {snap ? (
+              <CurveChart
+                label={`Treasury yields by maturity on ${shortDate(snap.currentDate)}, and one and two years earlier`}
+                steps={snap.points.map((p) => p.maturity)}
+                format={two}
+                curves={[
+                  { name: `Now, ${shortDate(snap.currentDate)}`, values: snap.points.map((p) => p.current), color: '#ffffff', bold: true },
+                  { name: `A year ago, ${long(snap.oneYearAgoDate)}`, values: snap.points.map((p) => p.oneYearAgo), color: '#6aabff' },
+                  { name: `Two years ago, ${long(snap.twoYearsAgoDate)}`, values: snap.points.map((p) => p.twoYearsAgo), color: '#f0a93c' },
+                ]}
+              />
+            ) : (
+              <Waiting state={state} height={290} />
+            )}
+          </div>
+          <p className="mt-2 text-xs text-white/75">An orange dot marks a maturity that pays less than the one before it, which is where the curve is inverted.</p>
+        </Tile>
+        <ChartTile
+          {...full}
+          tone="ember"
+          label="10-year less 2-year"
+          value={data && spread(data.spreads.latest.spread10y2y.value)}
+          detail={points(data?.spreads.latest.spread10y2y.change, 'on the day')}
+          stats={data && [{ label: '10-year less 3-month', value: spread(data.spreads.latest.spread10y3m.value), detail: points(data.spreads.latest.spread10y3m.change, 'on the day') }]}
+          lines={[
+            { name: 'Less 2-year', data: cut(data?.spreads.spread10y2y) },
+            { name: 'Less 3-month', data: cut(data?.spreads.spread10y3m) },
           ]}
-          source="FRED: DFII10, T10YIE"
-          isLoading={isLoading}
-          isError={isError}
+          height={220}
+          format={(v) => signed(v, 2)}
+          axis={(v) => signed(v, 1)}
+          zones={[{ from: -99, to: 0, label: 'Inverted', color: '#ff8a5c' }]}
+          bands={data?.recessionBands}
+          bandLabel="Recession"
+          note="An inverted curve has come 12 to 18 months before most US recessions."
+          source="FRED: T10Y2Y and T10Y3M"
+          sourceHref="https://fred.stlouisfed.org/series/T10Y2Y"
         />
-      </section>
+      </Group>
 
-    </div>
+      <Group title="Every key rate">
+        <ChartTile
+          {...full}
+          tone="navy"
+          label="Fed funds, top of range"
+          value={key && two(key.latest.fedFunds.value)}
+          stats={
+            key && [
+              { label: 'SOFR, overnight', value: two(key.latest.sofr.value) },
+              { label: '2-year', value: two(key.latest.y2.value) },
+              { label: '10-year', value: two(key.latest.y10.value) },
+              { label: '20-year', value: two(key.latest.y20.value), detail: points(key.latest.y20.change, 'on the day') },
+              { label: '30-year', value: two(key.latest.y30.value) },
+            ]
+          }
+          lines={[
+            { name: 'Fed funds', data: cut(key?.fedFunds), kind: 'step', bold: true },
+            { name: '2-year', data: cut(key?.y2) },
+            { name: '10-year', data: cut(key?.y10) },
+            { name: '20-year', data: cut(key?.y20) },
+            { name: '30-year', data: cut(key?.y30) },
+            { name: 'SOFR', data: cut(key?.sofr) },
+          ]}
+          height={280}
+          format={two}
+          axis={(v) => `${v}%`}
+          source="FRED: DFEDTARU, DGS2, DGS10, DGS20, DGS30 and SOFR"
+        />
+      </Group>
+
+      <Group title="Stress in credit and bonds" nav="Credit stress">
+        <ChartTile
+          {...wide}
+          tone="rose"
+          label="High-yield spread over Treasuries"
+          value={credit && two(credit.hyOas.value)}
+          detail={credit && `${credit.hyOas.value < 3.5 ? 'Tight, lenders are relaxed' : credit.hyOas.value < 6 ? 'Normal' : 'Wide, a sign of stress'}. ${points(credit.hyOas.change, 'on the day')}`}
+          stats={credit && [{ label: 'Investment grade', value: two(credit.igOas.value), detail: credit.igOas.value < 1.2 ? 'Tight' : credit.igOas.value < 2 ? 'Normal' : 'Wide' }]}
+          lines={[
+            { name: 'High yield', data: cut(data?.credit.hyOas), color: '#ffb0c8' },
+            { name: 'Investment grade', data: cut(data?.credit.igOas), color: '#6aabff' },
+          ]}
+          height={200}
+          format={two}
+          axis={(v) => `${v}%`}
+          marks={[{ y: 3.5, label: 'High yield is tight below 3.5%' }, { y: 6, label: 'Wide above 6%' }, { y: 9, label: 'Extreme above 9%' }]}
+          note="The extra yield investors ask to lend to companies. It widens when they are worried."
+          source="FRED: BAMLH0A0HYM2 and BAMLC0A0CM"
+          sourceHref="https://fred.stlouisfed.org/series/BAMLH0A0HYM2"
+        />
+        <ChartTile
+          {...wide}
+          tone="plum"
+          label="Bond market volatility (MOVE)"
+          value={move ? move.value.toFixed(1) : undefined}
+          detail={move && `${move.value < 60 ? 'Calm' : move.value < 100 ? 'Elevated' : 'Stressed'}. ${signed(move.change, 1)} on the day`}
+          lines={[{ name: 'MOVE', data: cut(data?.move.history) }]}
+          height={200}
+          format={(v) => v.toFixed(1)}
+          axis={(v) => String(v)}
+          zones={[
+            { from: 0, to: 60, label: 'Calm, below 60', color: '#3fcbb7' },
+            { from: 60, to: 100, label: 'Elevated', color: '#ffc27a' },
+            { from: 100, to: 999, label: 'Stressed, above 100', color: '#ff8a5c' },
+          ]}
+          note="The bond market's version of the VIX."
+          source="Yahoo Finance: ^MOVE, delayed"
+        />
+      </Group>
+
+      <Group title="After inflation">
+        <ChartTile
+          {...wide}
+          tone="teal"
+          label="10-year real yield"
+          value={real && two(real.tipsReal10y.value)}
+          detail={points(real?.tipsReal10y.change, 'on the day')}
+          lines={[{ name: 'Real yield', data: cut(data?.realRates.tipsReal10y), kind: 'area' }]}
+          height={200}
+          format={two}
+          axis={(v) => `${v}%`}
+          marks={[{ y: 0, label: '0% real' }]}
+          note="What a lender earns after inflation. Rising real yields weigh on gold and Bitcoin."
+          source="FRED: DFII10"
+          sourceHref="https://fred.stlouisfed.org/series/DFII10"
+        />
+        <ChartTile
+          {...wide}
+          tone="ember"
+          label="Inflation the bond market expects"
+          value={real && two(real.breakeven10y.value)}
+          detail={points(real?.breakeven10y.change, 'on the day')}
+          lines={[{ name: 'Breakeven', data: cut(data?.realRates.breakeven10y), kind: 'area' }]}
+          height={200}
+          format={two}
+          axis={(v) => `${v}%`}
+          marks={[{ y: 2, label: 'Fed’s 2% goal' }]}
+          note="The 10-year breakeven. Real yield plus breakeven is roughly the ordinary yield."
+          source="FRED: T10YIE"
+          sourceHref="https://fred.stlouisfed.org/series/T10YIE"
+        />
+      </Group>
+    </TabPage>
   )
 }

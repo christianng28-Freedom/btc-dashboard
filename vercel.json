@@ -1,8 +1,5 @@
 {
   "functions": {
-    "src/app/api/briefing/route.ts": {
-      "maxDuration": 60
-    },
     "src/app/api/history/route.ts": {
       "maxDuration": 30
     },
@@ -17,9 +14,6 @@
     },
     "src/app/api/market-state/route.ts": {
       "maxDuration": 60
-    },
-    "src/app/api/agents/[agent]/run/route.ts": {
-      "maxDuration": 300
     }
   }
 }

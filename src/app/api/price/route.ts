@@ -8,7 +8,6 @@ const BINANCE_TICKER_URL =
 
 interface YFMeta {
   regularMarketPrice: number
-  previousClose: number
   regularMarketDayHigh: number
   regularMarketDayLow: number
   regularMarketVolume: number
@@ -35,11 +34,13 @@ async function fetchFromYahoo() {
   const meta = json.chart.result?.[0]?.meta
   if (!meta) throw new Error('Yahoo Finance: no data')
   const price = meta.regularMarketPrice
-  const prev  = meta.previousClose
+  // Rolling 24 hours. Yahoo no longer sends previousClose for crypto.
+  const changePercent = meta.regularMarketChangePercent
+  if (price == null || changePercent == null) throw new Error('Yahoo Finance: incomplete BTC quote')
   return {
     price,
-    change: price - prev,
-    changePercent: meta.regularMarketChangePercent ?? (prev > 0 ? ((price - prev) / prev) * 100 : 0),
+    change: price - price / (1 + changePercent / 100),
+    changePercent,
     high: meta.regularMarketDayHigh,
     low:  meta.regularMarketDayLow,
     volume: meta.regularMarketVolume,

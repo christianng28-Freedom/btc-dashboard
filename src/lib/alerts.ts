@@ -34,7 +34,7 @@ const PRIORITY_ORDER: Record<AlertPriority, number> = {
 export function evaluateAlerts(inputs: AlertInputs): Alert[] {
   const alerts: Alert[] = []
 
-  const { rsi, fearGreed, fearGreedLabel, fundingRate, oiDeviationPct, piCycleGapPct, price, ma200, ma50, stochRsiK } = inputs
+  const { rsi, fearGreed, fundingRate, oiDeviationPct, piCycleGapPct, price, ma200, ma50, stochRsiK } = inputs
 
   // ── RSI extremes ────────────────────────────────────────────────
   if (rsi !== undefined) {
@@ -42,32 +42,32 @@ export function evaluateAlerts(inputs: AlertInputs): Alert[] {
       alerts.push({
         id: 'rsi-overbought',
         priority: 'critical',
-        title: 'RSI Severely Overbought',
-        detail: 'RSI above 80 — historically precedes corrections',
+        title: 'RSI is far overbought',
+        detail: 'Readings above 80 have often come before a fall.',
         value: rsi.toFixed(1),
       })
     } else if (rsi >= 70) {
       alerts.push({
         id: 'rsi-high',
         priority: 'warning',
-        title: 'RSI Overbought',
-        detail: 'RSI entering overbought territory',
+        title: 'RSI is overbought',
+        detail: 'The price has risen fast. Above 70 counts as overbought.',
         value: rsi.toFixed(1),
       })
     } else if (rsi <= 20) {
       alerts.push({
         id: 'rsi-oversold',
         priority: 'critical',
-        title: 'RSI Extremely Oversold',
-        detail: 'RSI below 20 — rare buying opportunity signal',
+        title: 'RSI is far oversold',
+        detail: 'Readings below 20 are rare and have often come before a rebound.',
         value: rsi.toFixed(1),
       })
     } else if (rsi <= 30) {
       alerts.push({
         id: 'rsi-low',
         priority: 'warning',
-        title: 'RSI Oversold',
-        detail: 'RSI in oversold zone — potential bounce zone',
+        title: 'RSI is oversold',
+        detail: 'The price has fallen fast. Below 30 counts as oversold, where bounces often start.',
         value: rsi.toFixed(1),
       })
     }
@@ -79,32 +79,32 @@ export function evaluateAlerts(inputs: AlertInputs): Alert[] {
       alerts.push({
         id: 'fg-extreme-greed',
         priority: 'critical',
-        title: 'Extreme Greed',
-        detail: `Fear & Greed at ${fearGreedLabel ?? 'Extreme Greed'} — sentiment historically precedes tops`,
+        title: 'Extreme greed',
+        detail: 'The mood is greedy. Past market tops have come at readings like this.',
         value: fearGreed.toString(),
       })
     } else if (fearGreed >= 70) {
       alerts.push({
         id: 'fg-greed',
         priority: 'warning',
-        title: 'High Greed Sentiment',
-        detail: 'Market sentiment elevated — consider risk management',
+        title: 'Greed is high',
+        detail: 'Investors are confident. A good time to check how much risk you hold.',
         value: fearGreed.toString(),
       })
     } else if (fearGreed <= 15) {
       alerts.push({
         id: 'fg-extreme-fear',
         priority: 'critical',
-        title: 'Extreme Fear',
-        detail: `Fear & Greed at ${fearGreedLabel ?? 'Extreme Fear'} — historically strong buy zone`,
+        title: 'Extreme fear',
+        detail: 'The mood is fearful. Buying at readings like this has often paid off.',
         value: fearGreed.toString(),
       })
     } else if (fearGreed <= 30) {
       alerts.push({
         id: 'fg-fear',
         priority: 'warning',
-        title: 'High Fear Sentiment',
-        detail: 'Market fear elevated — potential accumulation opportunity',
+        title: 'Fear is high',
+        detail: 'Investors are nervous, which can be a chance to buy.',
         value: fearGreed.toString(),
       })
     }
@@ -116,24 +116,24 @@ export function evaluateAlerts(inputs: AlertInputs): Alert[] {
       alerts.push({
         id: 'funding-extreme',
         priority: 'critical',
-        title: 'Extreme Funding Rate',
-        detail: 'Perpetual funding rate dangerously elevated — overleveraged longs at risk',
+        title: 'Funding rate is extreme',
+        detail: 'Buyers are paying a lot to borrow. A fall could force many of them to sell.',
         value: (fundingRate * 100).toFixed(4) + '%',
       })
     } else if (fundingRate >= 0.0003) {
       alerts.push({
         id: 'funding-high',
         priority: 'warning',
-        title: 'Elevated Funding Rate',
-        detail: 'Funding rate above 0.03% — leverage building in futures market',
+        title: 'Funding rate is high',
+        detail: 'Above 0.03%, borrowing to buy is building up in the futures market.',
         value: (fundingRate * 100).toFixed(4) + '%',
       })
     } else if (fundingRate < -0.0001) {
       alerts.push({
         id: 'funding-negative',
         priority: 'info',
-        title: 'Negative Funding Rate',
-        detail: 'Shorts paying longs — market in backwardation (historically bullish)',
+        title: 'Funding rate is negative',
+        detail: 'Those betting on a fall are paying to do so, which has often been good for the price.',
         value: (fundingRate * 100).toFixed(4) + '%',
       })
     }
@@ -145,16 +145,16 @@ export function evaluateAlerts(inputs: AlertInputs): Alert[] {
       alerts.push({
         id: 'oi-very-elevated',
         priority: 'warning',
-        title: 'Open Interest Very Elevated',
-        detail: `OI is ${oiDeviationPct.toFixed(0)}% above 90d MA — heightened liquidation risk`,
+        title: 'Open interest is very high',
+        detail: `Futures bets are ${oiDeviationPct.toFixed(0)}% above their 90-day average, so sharp moves are likelier.`,
         value: `+${oiDeviationPct.toFixed(0)}%`,
       })
     } else if (oiDeviationPct >= 20) {
       alerts.push({
         id: 'oi-elevated',
         priority: 'info',
-        title: 'Open Interest Elevated',
-        detail: `OI is ${oiDeviationPct.toFixed(0)}% above 90d MA — watch for leverage unwind`,
+        title: 'Open interest is high',
+        detail: `Futures bets are ${oiDeviationPct.toFixed(0)}% above their 90-day average. Watch for them closing at once.`,
         value: `+${oiDeviationPct.toFixed(0)}%`,
       })
     }
@@ -166,16 +166,16 @@ export function evaluateAlerts(inputs: AlertInputs): Alert[] {
       alerts.push({
         id: 'pi-cycle-near',
         priority: 'critical',
-        title: 'Pi Cycle Top Alert',
-        detail: `111DMA is within ${piCycleGapPct.toFixed(1)}% of 350DMAx2 — historically accurate top signal`,
+        title: 'Pi Cycle top signal',
+        detail: piCycleGapPct <= 0 ? 'The 111-day average has crossed twice the 350-day average, as at past tops.' : 'The 111-day average is about to cross twice the 350-day average, as at past tops.',
         value: `${piCycleGapPct.toFixed(1)}% gap`,
       })
     } else if (piCycleGapPct <= 10) {
       alerts.push({
         id: 'pi-cycle-warning',
         priority: 'warning',
-        title: 'Pi Cycle Converging',
-        detail: `Pi Cycle gap at ${piCycleGapPct.toFixed(1)}% — approaching potential top signal zone`,
+        title: 'Pi Cycle lines are closing in',
+        detail: 'The two averages that crossed at past tops are getting close.',
         value: `${piCycleGapPct.toFixed(1)}% gap`,
       })
     }
@@ -188,16 +188,16 @@ export function evaluateAlerts(inputs: AlertInputs): Alert[] {
       alerts.push({
         id: 'price-below-200',
         priority: 'warning',
-        title: 'Price Below 200 SMA',
-        detail: `BTC is ${Math.abs(devPct).toFixed(0)}% below the 200-day SMA — bear market territory`,
-        value: `–${Math.abs(devPct).toFixed(0)}%`,
+        title: 'Well below the 200-day average',
+        detail: `Bitcoin is ${Math.abs(devPct).toFixed(0)}% below its 200-day average, which is bear market territory.`,
+        value: `−${Math.abs(devPct).toFixed(0)}%`,
       })
     } else if (devPct >= 100) {
       alerts.push({
         id: 'price-far-above-200',
         priority: 'info',
-        title: 'Price Extended Above 200 SMA',
-        detail: `BTC is ${devPct.toFixed(0)}% above 200d SMA — historically elevated`,
+        title: 'Far above the 200-day average',
+        detail: `Bitcoin is ${devPct.toFixed(0)}% above its 200-day average, which is high by past standards.`,
         value: `+${devPct.toFixed(0)}%`,
       })
     }
@@ -209,16 +209,16 @@ export function evaluateAlerts(inputs: AlertInputs): Alert[] {
       alerts.push({
         id: 'stoch-overbought',
         priority: 'info',
-        title: 'StochRSI Overbought',
-        detail: 'Stochastic RSI %K above 90 — short-term momentum overextended',
+        title: 'Stochastic RSI is overbought',
+        detail: 'Above 90, the latest rise may be running out of breath.',
         value: stochRsiK.toFixed(0),
       })
     } else if (stochRsiK <= 10) {
       alerts.push({
         id: 'stoch-oversold',
         priority: 'info',
-        title: 'StochRSI Oversold',
-        detail: 'Stochastic RSI %K below 10 — short-term momentum extremely compressed',
+        title: 'Stochastic RSI is oversold',
+        detail: 'Below 10, the latest fall may be running out of breath.',
         value: stochRsiK.toFixed(0),
       })
     }

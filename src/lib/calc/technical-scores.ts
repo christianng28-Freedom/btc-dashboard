@@ -1,6 +1,7 @@
 import type { OHLCV } from '@/lib/types'
 import { smaArray } from './sma'
 import { minMax, sigmoid, clamp } from './normalization'
+import { scoreLabel } from './score-label'
 
 // ── Pi Cycle Top Indicator ───────────────────────────────────────────────────
 
@@ -137,37 +138,23 @@ export function calcRainbowBands(data: OHLCV[]): RainbowBandData[] {
   })
 }
 
-/**
- * Get current rainbow zone label for a given price
- */
-export function getRainbowZone(price: number, timestamp: number): string {
-  const base = regressionPrice(timestamp)
-  if (price < base * BAND_MULTIPLIERS[1]) return 'Fire Sale'
-  if (price < base * BAND_MULTIPLIERS[2]) return 'BUY!'
-  if (price < base * BAND_MULTIPLIERS[3]) return 'Accumulate'
-  if (price < base * BAND_MULTIPLIERS[4]) return 'Still Cheap'
-  if (price < base * BAND_MULTIPLIERS[5]) return 'Is This a Bubble?'
-  if (price < base * BAND_MULTIPLIERS[6]) return 'FOMO Intensifies'
-  if (price < base * BAND_MULTIPLIERS[7]) return 'Sell. Seriously.'
-  if (price < base * BAND_MULTIPLIERS[8]) return 'Maximum Bubble Territory'
-  return 'Bitcoin is Dead (not)'
-}
+/** The nine bands, cheapest first, as multiples of the long-run trend. */
+export const RAINBOW = [
+  { name: 'Fire sale', from: 0, to: 0.4 },
+  { name: 'Buy!', from: 0.4, to: 0.6 },
+  { name: 'Accumulate', from: 0.6, to: 0.8 },
+  { name: 'Still cheap', from: 0.8, to: 1 },
+  { name: 'Is this a bubble?', from: 1, to: 1.5 },
+  { name: 'FOMO intensifies', from: 1.5, to: 2.2 },
+  { name: 'Sell. Seriously.', from: 2.2, to: 3.2 },
+  { name: 'Bubble territory', from: 3.2, to: 5 },
+  { name: 'Bitcoin is dead (not)', from: 5, to: Infinity },
+] as const
 
-/**
- * Get rainbow band index (0–8) for a given price and timestamp
- * 0 = Fire Sale (extreme buy), 8 = Bitcoin is Dead (extreme sell)
- */
+/** Which band a price is in, from 0, a fire sale, to 8. */
 export function getRainbowBandIndex(price: number, timestamp: number): number {
   const base = regressionPrice(timestamp)
-  if (price < base * BAND_MULTIPLIERS[1]) return 0
-  if (price < base * BAND_MULTIPLIERS[2]) return 1
-  if (price < base * BAND_MULTIPLIERS[3]) return 2
-  if (price < base * BAND_MULTIPLIERS[4]) return 3
-  if (price < base * BAND_MULTIPLIERS[5]) return 4
-  if (price < base * BAND_MULTIPLIERS[6]) return 5
-  if (price < base * BAND_MULTIPLIERS[7]) return 6
-  if (price < base * BAND_MULTIPLIERS[8]) return 7
-  return 8
+  return RAINBOW.findIndex((band) => price < base * band.to)
 }
 
 // ── 200-Week MA Heatmap ──────────────────────────────────────────────────────
@@ -231,14 +218,6 @@ export interface TechnicalScoreComponents {
   totalScore: number
   label: string
   color: string
-}
-
-function scoreLabel(score: number): { label: string; color: string } {
-  if (score <= 15) return { label: 'Strong Buy', color: '#22c55e' }
-  if (score <= 35) return { label: 'Buy', color: '#86efac' }
-  if (score <= 65) return { label: 'Neutral', color: '#f59e0b' }
-  if (score <= 85) return { label: 'Sell', color: '#f87171' }
-  return { label: 'Strong Sell', color: '#ef4444' }
 }
 
 export function calcTechnicalScore(params: {

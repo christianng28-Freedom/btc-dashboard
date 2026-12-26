@@ -1,9 +1,10 @@
 import { useMemo } from 'react'
 import type { OHLCV } from '@/lib/types'
 import { calcEMA } from '@/lib/calc/ema'
+import { shiftMonths } from '@/lib/calc/series-stats'
 
 export type StrategyId = 'ema21x55' | 'ema21x200' | 'ema55x200' | 'tripleEma'
-export type BacktestPeriod = '1y' | '3y' | '5y' | 'all'
+export type BacktestPeriod = '1Y' | '3Y' | '5Y' | 'All'
 
 export interface Strategy {
   id: StrategyId
@@ -12,18 +13,13 @@ export interface Strategy {
 }
 
 export const STRATEGIES: Strategy[] = [
-  { id: 'ema21x55', name: '21/55 EMA Cross', description: 'Fast crossover, more trades' },
-  { id: 'ema21x200', name: '21/200 EMA Cross', description: 'Trend confirmation' },
-  { id: 'ema55x200', name: '55/200 EMA Cross', description: 'Slower, fewer trades' },
-  { id: 'tripleEma', name: 'Triple EMA Align', description: '21 > 55 > 200 alignment' },
+  { id: 'ema21x55', name: '21 over 55 days', description: 'Fast, so more trades' },
+  { id: 'ema21x200', name: '21 over 200 days', description: 'Waits for a clear trend' },
+  { id: 'ema55x200', name: '55 over 200 days', description: 'Slow, so fewer trades' },
+  { id: 'tripleEma', name: 'All three in order', description: '21 above 55 above 200 days' },
 ]
 
-export const PERIODS: { id: BacktestPeriod; label: string; days: number | null }[] = [
-  { id: '1y', label: '1Y', days: 365 },
-  { id: '3y', label: '3Y', days: 365 * 3 },
-  { id: '5y', label: '5Y', days: 365 * 5 },
-  { id: 'all', label: 'All', days: null },
-]
+const YEARS: Record<BacktestPeriod, number | null> = { '1Y': 1, '3Y': 3, '5Y': 5, All: null }
 
 /** Per-side trading cost (exchange taker fee + slippage allowance) */
 export const FEE_RATE = 0.001 // 0.1%
@@ -244,7 +240,7 @@ function runBacktest(
 export function useBacktest(
   candles: OHLCV[],
   strategy: StrategyId | null,
-  period: BacktestPeriod = 'all',
+  period: BacktestPeriod,
 ): BacktestResult | null {
   return useMemo(() => {
     if (candles.length < 210 || !strategy) return null
@@ -252,9 +248,10 @@ export function useBacktest(
     // Signals over the full history — windows keep correct EMA values
     const allSignals = detectSignals(candles, strategy)
 
-    const days = PERIODS.find((p) => p.id === period)?.days ?? null
-    const lastTime = candles[candles.length - 1].time
-    const windowStartTime = days ? lastTime - days * 86400 : candles[0].time
+    // Whole calendar years, so it opens on the same day as the tab's charts
+    const years = YEARS[period]
+    const lastDay = new Date(candles[candles.length - 1].time * 1000).toISOString().slice(0, 10)
+    const windowStartTime = years ? Date.parse(shiftMonths(lastDay, -12 * years)) / 1000 : candles[0].time
     const window = candles.filter((c) => c.time >= windowStartTime)
     if (window.length < 2) return null
 

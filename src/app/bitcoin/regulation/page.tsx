@@ -1,58 +1,44 @@
 'use client'
+import { shortDate } from '@/components/home/ui'
+import { yearsAgo } from '@/components/look/series'
+import { Group, TabPage } from '@/components/look/TabPage'
+import { GlobeScene } from '@/components/regulation/GlobeScene'
+import { type RuleChange, RuleChanges } from '@/components/regulation/RuleChanges'
+import { StanceMap } from '@/components/regulation/StanceMap'
+import { type Country, useWorld } from '@/components/regulation/world'
+import countryData from '@/data/nation-state-adoption.json'
+import eventData from '@/data/regulation-events.json'
 
-import { ModuleHeader } from '@/components/layout/ModuleHeader'
-import { RegulationTracker } from '@/components/adoption/RegulationTracker'
-import { NationStateMap } from '@/components/adoption/NationStateMap'
-import regulationEvents from '@/data/regulation-events.json'
-import adoptionCountries from '@/data/nation-state-adoption.json'
-import type { RegulationEvent } from '@/components/adoption/RegulationTracker'
-import type { AdoptionCountry } from '@/components/adoption/NationStateMap'
-
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <h2 className="text-sm font-semibold uppercase tracking-widest text-[#666] mb-4 flex items-center gap-2">
-      <span className="w-4 h-px bg-[#2a2a3e]" />
-      {children}
-      <span className="flex-1 h-px bg-[#1a1a2e]" />
-    </h2>
-  )
-}
+const countries = countryData as Country[]
+const events = eventData as RuleChange[]
+const latest = events.reduce((a, b) => (b.date > a.date ? b : a))
+const count = (tier: string) => countries.filter((c) => c.tier === tier).length
 
 export default function RegulationPage() {
-  const events = regulationEvents as RegulationEvent[]
-  const countries = adoptionCountries as AdoptionCountry[]
-
-  const bullishCount = events.filter((e) => e.sentiment === 'bullish').length
-  const bearishCount = events.filter((e) => e.sentiment === 'bearish').length
-
+  const world = useWorld()
+  const year = events.filter((e) => e.date >= yearsAgo(1))
+  const side = (name: RuleChange['sentiment']) => year.filter((e) => e.sentiment === name).length
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-10">
-      <ModuleHeader
-        title="Regulation & Adoption"
-        description={`Global Bitcoin regulatory landscape and nation-state adoption tracker. ${bullishCount} bullish · ${bearishCount} bearish events tracked.`}
-      />
-
-      {/* Nation-State Adoption Map */}
-      <section>
-        <SectionTitle>Nation-State Adoption Map</SectionTitle>
-        <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-lg p-5">
-          <div className="text-xs uppercase tracking-widest text-[#666] font-mono mb-4">
-            Country Classification by Regulatory Stance
-          </div>
-          <NationStateMap countries={countries} />
-        </div>
-      </section>
-
-      {/* Regulation Timeline */}
-      <section>
-        <SectionTitle>Regulation Timeline</SectionTitle>
-        <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-lg p-5">
-          <div className="text-xs uppercase tracking-widest text-[#666] font-mono mb-4">
-            Key Global Regulatory Events — Newest First
-          </div>
-          <RegulationTracker events={events} />
-        </div>
-      </section>
-    </div>
+    <TabPage
+      tab="regulation"
+      title="Regulation"
+      lead={`Of ${countries.length} countries tracked, ${count('permissive') + count('legal-tender')} openly allow Bitcoin and ${count('banned')} ban it. The latest change was in ${latest.country === 'United States' ? 'the United States' : latest.country}, on ${new Date(`${latest.date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' })}.`}
+      scene={world.data ? <GlobeScene lands={world.data} countries={countries} /> : <></>}
+      figures={[
+        { label: 'Allow it', value: String(count('permissive') + count('legal-tender')), detail: `Of ${countries.length} countries tracked` },
+        { label: 'Neutral', value: String(count('neutral')), detail: 'Neither helped nor held back' },
+        { label: 'Restrict it', value: String(count('restrictive')), detail: 'Heavy taxes or limits' },
+        { label: 'Ban it', value: String(count('banned')), detail: 'The largest is China' },
+        { label: 'Changes in a year', value: String(year.length), detail: `${side('bullish')} good for Bitcoin, ${side('bearish')} bad` },
+        { label: 'Latest change', value: shortDate(latest.date), detail: latest.country },
+      ]}
+    >
+      <Group title="Where it is allowed" nav="Map">
+        <StanceMap countries={countries} />
+      </Group>
+      <Group title="How the rules have changed" nav="Changes" grid="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-4">
+        <RuleChanges events={events} />
+      </Group>
+    </TabPage>
   )
 }

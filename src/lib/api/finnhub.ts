@@ -1,27 +1,19 @@
-// Finnhub — free-tier equity fundamentals. Requires FINNHUB_API_KEY.
-// Used to show per-ticker detail (price, P/E, EPS, EPS growth, market cap,
-// 52-week range) on the Analyst Desk watchlist. Yahoo's chart endpoint has no
-// fundamentals and its quoteSummary endpoint is too brittle server-side.
+// Finnhub, free tier: valuation and earnings for the Equities page watchlist.
+// Requires FINNHUB_API_KEY. Prices and 52-week ranges come from Yahoo instead:
+// Finnhub gives a foreign company's range in its home currency (TSMC's in
+// Taiwan dollars against a US dollar price) and has no price for many
+// non-US listings.
 
 const FINNHUB_BASE = 'https://finnhub.io/api/v1'
+const TTL = 21600 // six hours; these change when a company reports
 
-export interface EquityFundamental {
-  symbol: string
+export interface CompanyFigures {
   name: string | null
-  price: number | null
-  changePercent: number | null
-  marketCap: number | null // USD (absolute)
+  /** In `currency`, absolute. */
+  marketCap: number | null
+  currency: string | null
   peTTM: number | null
-  epsTTM: number | null
   epsGrowthYoY: number | null // percent
-  week52High: number | null
-  week52Low: number | null
-}
-
-interface FinnhubQuote {
-  c?: number // current price
-  dp?: number // daily percent change
-  pc?: number // previous close
 }
 
 interface FinnhubMetricResponse {
@@ -30,10 +22,11 @@ interface FinnhubMetricResponse {
 
 interface FinnhubProfile {
   name?: string
+  currency?: string
+  marketCapitalization?: number // millions of `currency`
 }
 
-// Accept either name — FINNHUB_API_KEY (canonical, used locally) or FINNHUB_KEY
-// (as configured on Vercel), mirroring the dual-name Upstash handling in store.ts
+// Accept either name: FINNHUB_API_KEY (used locally) or FINNHUB_KEY (on Vercel)
 function apiKey(): string {
   const key = process.env.FINNHUB_API_KEY ?? process.env.FINNHUB_KEY
   if (!key) throw new Error('FINNHUB_API_KEY is not set')
@@ -43,7 +36,7 @@ function apiKey(): string {
 async function getJson<T>(path: string): Promise<T> {
   const sep = path.includes('?') ? '&' : '?'
   const url = `${FINNHUB_BASE}${path}${sep}token=${apiKey()}`
-  const res = await fetch(url, { signal: AbortSignal.timeout(8000) })
+  const res = await fetch(url, { next: { revalidate: TTL }, signal: AbortSignal.timeout(8000) })
   if (!res.ok) throw new Error(`Finnhub ${path}: ${res.status}`)
   return (await res.json()) as T
 }
@@ -52,32 +45,19 @@ function num(v: number | null | undefined): number | null {
   return typeof v === 'number' && isFinite(v) ? v : null
 }
 
-/**
- * Fetch price + fundamentals for a single equity ticker.
- * Any field Finnhub doesn't return resolves to null (UI renders "N/A").
- */
-export async function fetchEquityFundamentals(symbol: string): Promise<EquityFundamental> {
-  const sym = symbol.toUpperCase()
-  const [quote, metrics, profile] = await Promise.all([
-    getJson<FinnhubQuote>(`/quote?symbol=${encodeURIComponent(sym)}`),
-    getJson<FinnhubMetricResponse>(`/stock/metric?symbol=${encodeURIComponent(sym)}&metric=all`),
-    getJson<FinnhubProfile>(`/stock/profile2?symbol=${encodeURIComponent(sym)}`),
+export async function fetchCompanyFigures(symbol: string): Promise<CompanyFigures> {
+  const s = encodeURIComponent(symbol)
+  const [metrics, profile] = await Promise.all([
+    getJson<FinnhubMetricResponse>(`/stock/metric?symbol=${s}&metric=all`),
+    getJson<FinnhubProfile>(`/stock/profile2?symbol=${s}`),
   ])
-
   const m = metrics.metric ?? {}
-  // Finnhub returns market cap in USD millions
-  const mcapMillions = num(m.marketCapitalization)
-
+  const millions = num(profile.marketCapitalization)
   return {
-    symbol: sym,
     name: profile.name?.trim() || null,
-    price: num(quote.c),
-    changePercent: num(quote.dp),
-    marketCap: mcapMillions != null ? mcapMillions * 1_000_000 : null,
+    marketCap: millions != null ? millions * 1_000_000 : null,
+    currency: profile.currency ?? null,
     peTTM: num(m.peTTM),
-    epsTTM: num(m.epsTTM),
     epsGrowthYoY: num(m.epsGrowthTTMYoy),
-    week52High: num(m['52WeekHigh']),
-    week52Low: num(m['52WeekLow']),
   }
 }

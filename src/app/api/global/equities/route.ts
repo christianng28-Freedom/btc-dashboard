@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
-import { fetchFREDSeries } from '@/lib/api/fred'
-import { fetchYahooFinanceDaily } from '@/lib/api/yahoo-finance'
 import { fetchKlines } from '@/lib/api/binance'
+import { loadYahooLong } from '@/lib/server/market-series'
+import { thin } from '@/lib/calc/series-stats'
 import type { GlobalEquityIndex } from '@/lib/types'
 
 export type DataPoint = { date: string; value: number }
@@ -15,6 +15,7 @@ export interface EquitiesData {
   }
   vix: {
     latest: number
+    change1d: number
     history: DataPoint[]
     zone: 'complacent' | 'normal' | 'elevated' | 'fear'
   }
@@ -45,12 +46,6 @@ export interface EquitiesData {
 }
 
 // ── helpers ────────────────────────────────────────────────────────────────
-
-function mapToSorted(map: Map<string, number>): DataPoint[] {
-  return Array.from(map.entries())
-    .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, value]) => ({ date, value }))
-}
 
 function findFloor(sorted: DataPoint[], targetDate: string): number | null {
   const pts = sorted.filter((p) => p.date <= targetDate)
@@ -100,7 +95,7 @@ function buildEquityIndex(
     change3m:   pct(price, val3m),
     changeYtd:  pct(price, valYtd),
     change1y:   pct(price, val1y),
-    history:    sorted.filter((p) => p.date >= d1yStr),
+    history:    thin(sorted),
     lastUpdated: latest.date,
   }
 }
@@ -139,12 +134,6 @@ function compute90dCorr(stockArr: DataPoint[], btcMap: Map<string, number>): num
 // ── route ──────────────────────────────────────────────────────────────────
 
 export async function GET() {
-  const start2y = (() => {
-    const d = new Date()
-    d.setFullYear(d.getFullYear() - 2)
-    return d.toISOString().slice(0, 10)
-  })()
-
   try {
     const [
       sp500R, nasdaqR, vixR,
@@ -154,35 +143,34 @@ export async function GET() {
       mstrR, maraR, riotR, coinR,
       btcR, btcYahooR,
     ] = await Promise.allSettled([
-      // FRED — US indices + VIX
-      fetchFREDSeries('SP500',      start2y, 3600),
-      fetchYahooFinanceDaily('^IXIC', '2y'),
-      fetchFREDSeries('VIXCLS',     start2y, 3600),
-      // Yahoo Finance — US indices not on FRED
-      fetchYahooFinanceDaily('^RUT',  '2y'),
-      fetchYahooFinanceDaily('^DJI',  '2y'),
+      // All prices come from the shared Yahoo loader, so an index shows the same
+      // number here as on the home page and in the top bar
+      loadYahooLong('^GSPC'),
+      loadYahooLong('^IXIC'),
+      loadYahooLong('^VIX'),
+      loadYahooLong('^RUT'),
+      loadYahooLong('^DJI'),
       // Yahoo Finance — European indices
-      fetchYahooFinanceDaily('^STOXX50E', '2y'),
-      fetchYahooFinanceDaily('^GDAXI',    '2y'),
-      fetchYahooFinanceDaily('^FTSE',     '2y'),
+      loadYahooLong('^STOXX50E'),
+      loadYahooLong('^GDAXI'),
+      loadYahooLong('^FTSE'),
       // Yahoo Finance — Asia-Pacific indices
-      fetchYahooFinanceDaily('^N225',      '2y'),
-      fetchYahooFinanceDaily('^HSI',       '2y'),
-      fetchYahooFinanceDaily('000001.SS',  '2y'),
-      fetchYahooFinanceDaily('^AXJO',      '2y'),
+      loadYahooLong('^N225'),
+      loadYahooLong('^HSI'),
+      loadYahooLong('000001.SS'),
+      loadYahooLong('^AXJO'),
       // Yahoo Finance — crypto-adjacent equities
-      fetchYahooFinanceDaily('MSTR', '2y'),
-      fetchYahooFinanceDaily('MARA', '2y'),
-      fetchYahooFinanceDaily('RIOT', '2y'),
-      fetchYahooFinanceDaily('COIN', '2y'),
-      // BTC price for correlation
+      loadYahooLong('MSTR'),
+      loadYahooLong('MARA'),
+      loadYahooLong('RIOT'),
+      loadYahooLong('COIN'),
+      // Bitcoin, for the correlations. Binance is used when Yahoo has nothing
       fetchKlines('BTCUSDT', '1d', 400),
-      // Yahoo Finance fallback for BTC (used when Binance is geo-blocked)
-      fetchYahooFinanceDaily('BTC-USD', '2y', 3600),
+      loadYahooLong('BTC-USD'),
     ])
 
-    const g = (r: PromiseSettledResult<Map<string, number>>): DataPoint[] =>
-      r.status === 'fulfilled' ? mapToSorted(r.value) : []
+    const g = (r: PromiseSettledResult<DataPoint[]>): DataPoint[] =>
+      r.status === 'fulfilled' ? r.value : []
 
     const sp500Arr  = g(sp500R)
     const nasdaqArr = g(nasdaqR)
@@ -210,23 +198,24 @@ export async function GET() {
         : []
 
     const btcHistory: DataPoint[] =
-      btcFromBinance.length > 0
-        ? btcFromBinance
-        : g(btcYahooR)
+      g(btcYahooR).length > 0
+        ? g(btcYahooR)
+        : btcFromBinance
 
     const btcMap    = new Map(btcHistory.map((p) => [p.date, p.value]))
     const vixLatest = vixArr.at(-1)?.value ?? 0
 
     const body: EquitiesData = {
       usIndices: {
-        sp500:       buildEquityIndex(sp500Arr,  'S&P 500',      'SP500'),
+        sp500:       buildEquityIndex(sp500Arr,  'S&P 500',      '^GSPC'),
         nasdaq:      buildEquityIndex(nasdaqArr, 'Nasdaq Composite', '^IXIC'),
         russell2000: buildEquityIndex(rutArr,    'Russell 2000', '^RUT'),
         dowJones:    buildEquityIndex(djiArr,    'Dow Jones',    '^DJI'),
       },
       vix: {
         latest:  vixLatest,
-        history: vixArr,
+        change1d: buildEquityIndex(vixArr, 'VIX', '^VIX').change1d,
+        history: thin(vixArr),
         zone:    vixZone(vixLatest),
       },
       european: {
@@ -246,7 +235,7 @@ export async function GET() {
         riot: buildEquityIndex(riotArr, 'Riot Platforms',  'RIOT'),
         coin: buildEquityIndex(coinArr, 'Coinbase',        'COIN'),
       },
-      btcHistory,
+      btcHistory: thin(btcHistory),
       correlations: {
         mstr: compute90dCorr(mstrArr, btcMap),
         mara: compute90dCorr(maraArr, btcMap),
@@ -256,7 +245,7 @@ export async function GET() {
     }
 
     return NextResponse.json(body, {
-      headers: { 'Cache-Control': 's-maxage=3600, stale-while-revalidate=7200' },
+      headers: { 'Cache-Control': 's-maxage=300, stale-while-revalidate=600' },
     })
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 })

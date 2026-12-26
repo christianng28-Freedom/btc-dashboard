@@ -1,7 +1,6 @@
 import { NextResponse } from 'next/server'
-import { fetchFREDSeries } from '@/lib/api/fred'
-import { fetchStooqDaily } from '@/lib/api/stooq'
-import { fetchYahooFinanceDaily } from '@/lib/api/yahoo-finance'
+import { thin } from '@/lib/calc/series-stats'
+import { loadYahooLong } from '@/lib/server/market-series'
 
 const CG_BASE = 'https://api.coingecko.com/api/v3'
 
@@ -35,12 +34,11 @@ async function fetchBTCDaily(): Promise<Map<string, number>> {
 }
 
 function buildRatios(btc: Map<string, number>, asset: Map<string, number>): RatioPoint[] {
-  const dates = Array.from(btc.keys()).sort()
   const result: RatioPoint[] = []
-  for (const date of dates) {
+  // The asset's own trading days, every one of the past year and weekly before
+  for (const { date, value: a } of thin(Array.from(asset, ([date, value]) => ({ date, value })).sort((x, y) => x.date.localeCompare(y.date)))) {
     const b = btc.get(date)
-    const a = asset.get(date)
-    if (b != null && a != null && a > 0) {
+    if (b != null && a > 0) {
       result.push({ date, ratio: b / a, btc: b, asset: a })
     }
   }
@@ -58,19 +56,18 @@ async function tryFetch(fn: () => Promise<Map<string, number>>, label: string): 
 
 export async function GET() {
   try {
-    const oneYearAgo = new Date()
-    oneYearAgo.setFullYear(oneYearAgo.getFullYear() - 1)
-    const start = oneYearAgo.toISOString().split('T')[0]
-
-    const [btcPrices, goldStooq, goldYahoo, spxPrices, dxyPrices] = await Promise.all([
-      fetchBTCDaily(),
-      // Stooq's xauusd CSV has started 404ing — Yahoo gold futures cover it
-      tryFetch(() => fetchStooqDaily('xauusd'), 'gold/stooq'),
-      tryFetch(() => fetchYahooFinanceDaily('GC=F', '1y', 3600), 'gold/yahoo'),
-      tryFetch(() => fetchFREDSeries('SP500', start), 'SP500/FRED'),
-      tryFetch(() => fetchFREDSeries('DTWEXBGS', start), 'DXY/FRED'),
+    // Same loader as the home page, so gold, the S&P 500 and the DXY match it
+    const load = (ticker: string) =>
+      tryFetch(async () => new Map((await loadYahooLong(ticker)).map((p) => [p.date, p.value])), ticker)
+    const [yahoo, goldPrices, spxPrices, dxyPrices] = await Promise.all([
+      load('BTC-USD'),
+      load('GC=F'),
+      load('^GSPC'),
+      load('DX-Y.NYB'),
     ])
-    const goldPrices = goldStooq.size > 0 ? goldStooq : goldYahoo
+
+    // CoinGecko has only the past year, so it is the backup
+    const btcPrices = yahoo.size ? yahoo : await fetchBTCDaily()
 
     const data: RelativeStrengthResponse = {
       gold: buildRatios(btcPrices, goldPrices),

@@ -14,44 +14,49 @@ import { useCompositeScore } from '@/hooks/useCompositeScore'
 import { useOnChainScore } from '@/hooks/useOnChainScore'
 import { SignalSummaryPanel } from '@/components/dashboard/SignalSummaryPanel'
 import { AllocationPanel } from '@/components/dashboard/AllocationPanel'
-import { SummaryText } from '@/components/dashboard/SummaryText'
 import { KeyAlerts } from '@/components/dashboard/KeyAlerts'
 import { SecondaryInfoBar } from '@/components/dashboard/SecondaryInfoBar'
 import { BacktestPanel } from '@/components/backtest/BacktestPanel'
-import { CandlestickChart } from '@/components/charts/CandlestickChart'
+import { PriceChart } from '@/components/charts/price/PriceChart'
 import { calcFundamentalScore } from '@/lib/calc/fundamental-scores'
+import { drawdown } from '@/lib/calc/returns'
 import { calcRSI } from '@/lib/calc/rsi'
 import { calcStochRSI } from '@/lib/calc/stochastic-rsi'
 import { calcSMA } from '@/lib/calc/sma'
 import { getPiCycleGap } from '@/lib/calc/technical-scores'
+import { sentence } from '@/lib/format'
+import type { BacktestPeriod } from '@/hooks/useBacktest'
 import type { AlertInputs } from '@/lib/alerts'
 import type { TimeInterval } from '@/lib/types'
-import { formatPrice } from '@/lib/format'
+import { scoreLabel } from '@/lib/calc/score-label'
+import { formatLevel, INSTRUMENT_BY_ID } from '@/lib/markets/instruments'
+import { buttonClass } from '@/components/home/ui'
+import { dated, dollars, latest, ridge, shortDollars, yearsAgo } from '@/components/look/series'
+import { keyFigure } from '@/components/look/KeyFigures'
+import { Group, TabPage } from '@/components/look/TabPage'
+import { pct, Tile, Waiting } from '@/components/look/tiles'
+import { useSpan } from '@/components/look/useSpan'
+import { useMarketHistory } from '@/hooks/useMarketHistory'
 
-function SectionTitle({ children }: { children: React.ReactNode }) {
-  return (
-    <h2 className="text-sm font-semibold uppercase tracking-widest text-[#666] mb-4 flex items-center gap-2">
-      <span className="w-4 h-px bg-[#2a2a3e]" />
-      {children}
-      <span className="flex-1 h-px bg-[#1a1a2e]" />
-    </h2>
-  )
-}
+const PERIODS: BacktestPeriod[] = ['1Y', '3Y', '5Y', 'All']
 
 export default function DashboardHome() {
   const [chartInterval, setChartInterval] = useState<TimeInterval>('1d')
+  const [press, setPress] = useState(0)
+  const { cut, over, control, picked } = useSpan('overview', PERIODS, '3Y')
 
   // ── Data hooks ──────────────────────────────────────────────────
   const { price, changePercent } = usePrice()
-  const { candles } = useCandles(chartInterval, 500)
+  const { candles, shown, isError: candlesFailed } = useCandles(chartInterval)
+  const { data: history } = useMarketHistory()
   // Scores and alerts are always computed from daily candles — the chart's
   // display interval must never change the conviction read or the alert set
-  const { candles: dailyCandles } = useCandles('1d', 500)
+  const { candles: dailyCandles } = useCandles('1d')
   const { candles: historyCandles } = useHistoricalData()
   const { candles: extendedCandles } = useExtendedHistory()
   const { data: dominanceData } = useDominance()
-  const { current: fgCurrent, sparkline: fgSparkline, isLoading: fgLoading } = useFearGreed()
-  const { data: fundData, isLoading: fundLoading } = useFundamentalData()
+  const { current: fgCurrent, history: moods } = useFearGreed()
+  const { data: fundData } = useFundamentalData()
   const { data: macroData } = useMacroData()
 
   const dominancePct = dominanceData?.dominance ?? null
@@ -119,99 +124,82 @@ export default function DashboardHome() {
     return inputs
   }, [dailyCandles, historyCandles, fgCurrent, fundData])
 
-  const changeColor = changePercent >= 0 ? '#22c55e' : '#ef4444'
+  const peak = useMemo(() => Math.max(0, ...extendedCandles.map((c) => c.close), ...dailyCandles.map((c) => c.close)), [extendedCandles, dailyCandles])
+  const ridges = useMemo(() => {
+    if (!history) return null
+    const names = { btc: 'Bitcoin', eth: 'Ether', sol: 'Solana', gold: 'Gold', ixic: 'Nasdaq' } as const
+    return (Object.keys(names) as Array<keyof typeof names>).flatMap((id) => {
+      const data = history.markets[id]?.map(([date, value]) => ({ date, value }))
+      return data ? [ridge(names[id], data, (v) => formatLevel(INSTRUMENT_BY_ID[id], v), 30, yearsAgo(1))] : []
+    })
+  }, [history])
+  // Where the price stands against its peak so far and its 200-day average
+  const stands = useMemo(() => {
+    const close = new Map(extendedCandles.map((c) => [c.time, c.close]))
+    return {
+      price: dated(extendedCandles, (c) => c.close),
+      below: dated(drawdown(extendedCandles), (d) => d.value),
+      average: dated(calcSMA(extendedCandles, 200), (d) => (close.get(d.time)! / d.value - 1) * 100),
+    }
+  }, [extendedCandles])
+  const zone = overallScore && scoreLabel(overallScore.totalScore).label.toLowerCase()
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-8">
-      {/* Page header */}
-      <div className="flex items-end justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-[#e0e0e0]">Bitcoin Overview</h1>
-          <p className="text-sm text-[#666] mt-0.5">Bitcoin conviction dashboard</p>
-        </div>
-        {price > 0 && (
-          <div className="text-right">
-            <div className="text-3xl font-bold font-mono text-[#e0e0e0]">{formatPrice(price)}</div>
-            <div className="text-sm font-mono mt-0.5" style={{ color: changeColor }}>
-              {changePercent >= 0 ? '+' : ''}{changePercent.toFixed(2)}% 24h
-            </div>
-          </div>
-        )}
-      </div>
+    <TabPage
+      tab="overview"
+      title="Bitcoin"
+      lead={
+        price > 0
+          ? `Bitcoin is ${dollars(price)}, ${Math.abs(changePercent) < 0.05 ? 'unchanged' : `${changePercent > 0 ? 'up' : 'down'} ${Math.abs(changePercent).toFixed(1)}%`} in 24 hours${peak > price ? ` and ${((1 - price / peak) * 100).toFixed(0)}% below its highest close` : ''}.${zone ? ` The overall score is ${Math.round(overallScore.totalScore)} out of 100: ${zone}.` : ''}`
+          : 'The price, the scores and what they suggest.'
+      }
+      ridges={ridges}
+      years={1}
+      caption="Teal is higher than a month ago, orange lower."
+      span={{
+        ...control,
+        onChange: (v) => {
+          control.onChange(v)
+          setPress((n) => n + 1)
+          // Hourly candles only go back weeks
+          if (chartInterval === '1h' || chartInterval === '4h') setChartInterval('1d')
+        },
+      }}
+      figuresNote={`Change ${over}.`}
+      figures={[
+        { ...keyFigure('Price', cut(stands.price), dollars), value: price > 0 ? dollars(Math.round(price)) : undefined, detail: price > 0 ? `${pct(changePercent)} in 24 hours` : undefined },
+        { label: 'From its peak', value: latest(stands.below) && pct(latest(stands.below)!.value, 0), series: cut(stands.below), detail: peak ? `Highest close ${dollars(Math.round(peak))}` : undefined },
+        { label: 'Against 200 days', value: latest(stands.average) && pct(latest(stands.average)!.value), series: cut(stands.average), detail: 'Its 200-day average' },
+        { ...keyFigure('Fear and greed', cut(moods), (v) => v.toFixed(0), 'points', 0), detail: fgCurrent && sentence(fgCurrent.value_classification) },
+        { label: 'Share of all crypto', value: dominancePct == null ? undefined : `${dominancePct.toFixed(1)}%`, detail: dominancePct == null ? undefined : dominancePct > 55 ? 'Bitcoin leads' : dominancePct < 45 ? 'Altcoins lead' : 'Mixed' },
+        { label: 'Open futures bets', value: fundData && shortDollars(fundData.currentOI), detail: fundData && `${pct(fundData.oiDeviationPct)} against its 90-day average` },
+      ]}
+    >
+      <Group title="Buy or sell?" grid="">
+        <SignalSummaryPanel taScore={taScore} fundamentalScore={fundamentalScore} overallScore={overallScore} onChainScore={onChainScore} />
+      </Group>
 
-      {/* Secondary info bar */}
-      <SecondaryInfoBar />
+      <Group title="How much to hold" nav="How much" grid="">
+        <AllocationPanel overallScore={overallScore?.totalScore ?? null} tenYearYield={macroData?.tenYearYield ?? null} />
+      </Group>
 
-      {/* Signal Summary */}
-      <section>
-        <SectionTitle>Conviction Signals</SectionTitle>
-        <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-lg p-6">
-          <SignalSummaryPanel
-            taScore={taScore}
-            fundamentalScore={fundamentalScore}
-            overallScore={overallScore}
-            onChainScore={onChainScore}
-          />
-        </div>
-      </section>
-
-      {/* Summary interpretation */}
-      <SummaryText score={overallScore?.totalScore ?? null} />
-
-      {/* Position vs model — the decision layer */}
-      <AllocationPanel
-        overallScore={overallScore?.totalScore ?? null}
-        tenYearYield={macroData?.tenYearYield ?? null}
-      />
-
-      {/* Alerts + Key metrics */}
-      <section>
-        <SectionTitle>Key Alerts</SectionTitle>
+      <Group title="Alerts" grid="">
         <KeyAlerts inputs={alertInputs} />
-      </section>
+      </Group>
 
-      {/* Price chart — full width */}
-      <section>
-        <div className="flex items-center justify-between mb-3">
-          <SectionTitle>Price Chart</SectionTitle>
-          <Link
-            href="/bitcoin/technical"
-            className="text-xs text-[#3b82f6] hover:text-[#60a5fa] font-mono flex items-center gap-1 mb-4"
-          >
-            Full Chart →
-          </Link>
-        </div>
-        <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-lg overflow-hidden">
-          {candles.length > 0 ? (
-            <CandlestickChart
-              candles={candles}
-              interval={chartInterval}
-              onIntervalChange={setChartInterval}
-              height={460}
-            />
-          ) : (
-            <div className="h-[460px] flex items-center justify-center text-[#555] text-sm font-mono">
-              Loading chart data…
-            </div>
-          )}
-        </div>
-      </section>
+      <Group title="Price" grid="" aside={<Link href="/bitcoin/technical" className={buttonClass}>All the technical charts</Link>}>
+        <Tile tone="navy">
+          {candles.length > 0 ? <PriceChart candles={candles} shown={shown} interval={chartInterval} onIntervalChange={setChartInterval} years={picked ?? 3} press={press} /> : <Waiting state={candlesFailed ? 'error' : 'loading'} height={680} />}
+        </Tile>
+      </Group>
 
-      {/* Backtest panel — below chart */}
-      <section>
-        <div className="flex items-center justify-between mb-3">
-          <SectionTitle>Backtest</SectionTitle>
-          <Link
-            href="/bitcoin/technical"
-            className="text-xs text-[#3b82f6] hover:text-[#60a5fa] font-mono flex items-center gap-1 mb-4"
-          >
-            Full Analysis →
-          </Link>
-        </div>
-        <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-lg p-5">
-          <BacktestPanel compact={true} />
-        </div>
-      </section>
-    </div>
+      <Group title="Rules against holding" nav="Rules tested" grid="" note={`What following a moving-average rule would have made ${over}.`}>
+        <BacktestPanel period={control.value as BacktestPeriod} />
+      </Group>
+
+      <Group title="The network now" nav="Network" grid="">
+        <SecondaryInfoBar />
+      </Group>
+    </TabPage>
   )
 }

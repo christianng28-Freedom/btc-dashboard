@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server'
 import { fetchFREDSeries } from '@/lib/api/fred'
-import { fetchDailyHistory, aggregateWeekly } from '@/lib/server/candles'
+import { fetchDailyHistory } from '@/lib/server/candles'
+import { aggregateWeekly } from '@/lib/calc/weekly'
 
 export type DataPoint = { date: string; value: number }
 
@@ -31,16 +32,9 @@ export interface LiquidityData {
     history: NetLiqPoint[]
     latest: NetLiqPoint & { changeWoW: number }
   }
-  globalM2: {
-    usHistory: DataPoint[]   // M2SL in $B
-    usIndexed: DataPoint[]   // indexed to 100
-    euIndexed: DataPoint[]
-    jpIndexed: DataPoint[]
-    cnIndexed: DataPoint[]
-    usYoY: DataPoint[]
-    euYoY: DataPoint[]
-    jpYoY: DataPoint[]
-    cnYoY: DataPoint[]
+  usM2: {
+    history: DataPoint[]     // M2SL in $B
+    yoy: DataPoint[]
   }
   fedBalance: {
     total: DataPoint[]       // WALCL in $B
@@ -97,16 +91,6 @@ function yoyChange(sorted: DataPoint[]): DataPoint[] {
   return result
 }
 
-function indexTo100(sorted: DataPoint[]): DataPoint[] {
-  if (sorted.length === 0) return []
-  const base = sorted[0].value
-  if (base === 0) return []
-  return sorted.map((p) => ({
-    date:  p.date,
-    value: Math.round((p.value / base) * 10000) / 100,
-  }))
-}
-
 // ── route ──────────────────────────────────────────────────────────────────
 
 export async function GET() {
@@ -117,7 +101,7 @@ export async function GET() {
     const [
       walclR, wtregenR, rrpR,
       treasR, mbsR,
-      m2slR, euM2R, jpM2R, cnM2R,
+      m2slR,
       totbkcrR, busloansR,
       btcR,
     ] = await Promise.allSettled([
@@ -128,11 +112,9 @@ export async function GET() {
       // Fed BS decomposition
       fetchFREDSeries('TREAST',            start5, 3600),  // Treasuries, millions USD
       fetchFREDSeries('WSHOMCB',           start5, 3600),  // MBS, millions USD
-      // Global M2 (need 6y for 5y of YoY)
+      // US only. The Eurozone, Japan and China series that used to sit here are
+      // narrow money (M1, not M2) and FRED stopped updating them in 2018-2023.
       fetchFREDSeries('M2SL',             start6, 3600),  // US M2, billions USD
-      fetchFREDSeries('MANMM101EZM189S',  start6, 86400), // Eurozone narrow money, millions EUR
-      fetchFREDSeries('MANMM101JPM189S',  start6, 86400), // Japan narrow money, millions JPY
-      fetchFREDSeries('MANMM101CNM189S',  start6, 86400), // China narrow money, billions CNY
       // Credit
       fetchFREDSeries('TOTBKCR',          start5, 3600),  // Total bank credit, billions USD
       fetchFREDSeries('BUSLOANS',         start5, 3600),  // C&I loans, billions USD
@@ -163,7 +145,7 @@ export async function GET() {
     })
 
     const lastNL = netLiqHistory.at(-1) ?? { date: '', fedBalance: 0, tga: 0, rrp: 0, net: 0 }
-    const prevNL = netLiqHistory.at(-5) ?? lastNL
+    const prevNL = netLiqHistory.at(-2) ?? lastNL // WALCL is weekly, so one row back is last week
     const changeWoW =
       prevNL.net !== 0
         ? Math.round(((lastNL.net - prevNL.net) / Math.abs(prevNL.net)) * 10000) / 100
@@ -173,11 +155,8 @@ export async function GET() {
     const treasArr = divBy(g(treasR), 1000)
     const mbsArr   = divBy(g(mbsR),   1000)
 
-    // ── Global M2 ────────────────────────────────────────────────────────
-    const m2usArr  = g(m2slR)                    // billions USD
-    const m2euArr  = divBy(g(euM2R), 1000)       // millions EUR → billions EUR
-    const m2jpArr  = divBy(g(jpM2R), 1_000_000)  // millions JPY → trillions JPY
-    const m2cnArr  = g(cnM2R)                    // billions CNY
+    // ── US M2 ────────────────────────────────────────────────────────────
+    const m2usArr = g(m2slR)                     // billions USD
 
     // ── Credit Growth ────────────────────────────────────────────────────
     const totbkcrArr  = g(totbkcrR)
@@ -193,16 +172,9 @@ export async function GET() {
         history: netLiqHistory,
         latest:  { ...lastNL, changeWoW },
       },
-      globalM2: {
-        usHistory:  m2usArr,
-        usIndexed:  indexTo100(m2usArr),
-        euIndexed:  indexTo100(m2euArr),
-        jpIndexed:  indexTo100(m2jpArr),
-        cnIndexed:  indexTo100(m2cnArr),
-        usYoY:      yoyChange(m2usArr),
-        euYoY:      yoyChange(m2euArr),
-        jpYoY:      yoyChange(m2jpArr),
-        cnYoY:      yoyChange(m2cnArr),
+      usM2: {
+        history: m2usArr,
+        yoy:     yoyChange(m2usArr),
       },
       fedBalance: {
         total:      walclArr,

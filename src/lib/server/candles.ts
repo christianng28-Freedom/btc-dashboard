@@ -1,4 +1,5 @@
 import type { OHLCV, TimeInterval } from '@/lib/types'
+import { aggregateWeekly } from '@/lib/calc/weekly'
 
 /**
  * BTC candle sources.
@@ -89,7 +90,7 @@ async function fetchBinanceBatch(
     high: parseFloat(k[2]),
     low: parseFloat(k[3]),
     close: parseFloat(k[4]),
-    volume: parseFloat(k[5]),
+    volume: parseFloat(k[7] as string), // In dollars, as Yahoo gives it. k[5] is in bitcoin
   }))
 }
 
@@ -139,7 +140,7 @@ async function fetchBybitCandles(interval: TimeInterval, limit: number): Promise
       high: parseFloat(k[2]),
       low: parseFloat(k[3]),
       close: parseFloat(k[4]),
-      volume: parseFloat(k[5]),
+      volume: parseFloat(k[6]), // Turnover, so dollars here too
     }))
     .reverse()
 }
@@ -157,27 +158,6 @@ export async function fetchDailyHistory(): Promise<OHLCV[]> {
     console.warn('[candles] Yahoo daily history failed, falling back to Binance:', err instanceof Error ? err.message : err)
     return fetchBinanceDailyHistory(4000)
   }
-}
-
-/** Aggregate daily candles into weekly (Monday-start) bars. */
-export function aggregateWeekly(daily: OHLCV[]): OHLCV[] {
-  const weeks = new Map<number, OHLCV>()
-  for (const c of daily) {
-    const d = new Date(c.time * 1000)
-    // Monday 00:00 UTC of this candle's week
-    const dow = (d.getUTCDay() + 6) % 7
-    const weekStart = Math.floor(c.time / 86400) * 86400 - dow * 86400
-    const w = weeks.get(weekStart)
-    if (!w) {
-      weeks.set(weekStart, { ...c, time: weekStart })
-    } else {
-      w.high = Math.max(w.high, c.high)
-      w.low = Math.min(w.low, c.low)
-      w.close = c.close
-      w.volume += c.volume
-    }
-  }
-  return Array.from(weeks.values()).sort((a, b) => a.time - b.time)
 }
 
 /**

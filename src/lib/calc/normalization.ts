@@ -60,3 +60,18 @@ export function normalizeMACD(histogram: number, scale = 0.1): number {
 export function normalizeStochRSI(k: number): number {
   return clamp(100 - k, 0, 100)
 }
+
+/**
+ * Weighted average of the scores that exist. Missing inputs are left out and
+ * the other weights scaled up, so a dead feed is not counted as "neutral".
+ */
+export function weightedScore(parts: Array<{ score: number | null; weight: number }>): number {
+  let sum = 0
+  let weight = 0
+  for (const p of parts) {
+    if (p.score == null) continue
+    sum += p.score * p.weight
+    weight += p.weight
+  }
+  return weight > 0 ? sum / weight : 50
+}

@@ -1,189 +1,95 @@
 'use client'
+import { buttonClass, Segmented } from '@/components/home/ui'
+import { isNotificationSupported, type NotificationCategory } from '@/lib/notifications'
 import { useNotifications } from '@/providers/NotificationProvider'
-import type { NotificationCategory } from '@/lib/notifications'
-import { isNotificationSupported } from '@/lib/notifications'
 
-function Toggle({ enabled, onChange }: { enabled: boolean; onChange: (v: boolean) => void }) {
+function Toggle({ enabled, onChange, label }: { enabled: boolean; onChange: (v: boolean) => void; label: string }) {
   return (
     <button
       role="switch"
       aria-checked={enabled}
+      aria-label={label}
       onClick={() => onChange(!enabled)}
-      className="relative flex-shrink-0 w-10 h-[22px] rounded-full focus:outline-none cursor-pointer transition-colors duration-200"
-      style={{
-        background: enabled ? '#00A3FF' : 'rgba(255,255,255,0.12)',
-        border: `1.5px solid ${enabled ? 'rgba(0,163,255,0.6)' : 'rgba(255,255,255,0.15)'}`,
-      }}
+      className={`relative h-6 w-10 flex-shrink-0 rounded-full transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-link ${enabled ? 'bg-helps' : 'bg-white/20'}`}
     >
-      {/* Thumb */}
-      <span
-        className={`absolute top-[2px] left-[2px] w-[16px] h-[16px] rounded-full transition-transform duration-200`}
-        style={{
-          transform: enabled ? 'translateX(18px)' : 'translateX(0px)',
-          background: enabled ? '#fff' : 'rgba(255,255,255,0.45)',
-          boxShadow: '0 1px 3px rgba(0,0,0,0.5)',
-          transitionTimingFunction: 'cubic-bezier(0.34,1.2,0.64,1)',
-        }}
-      />
+      <span className={`absolute top-1 left-1 size-4 rounded-full bg-white shadow transition-transform motion-reduce:transition-none ${enabled ? 'translate-x-4' : ''}`} />
     </button>
   )
 }
 
-const CATEGORY_META: { id: NotificationCategory; label: string; icon: string }[] = [
-  { id: 'price', label: 'Price Alerts', icon: '₿' },
-  { id: 'sentiment', label: 'Sentiment Extremes', icon: '📊' },
-  { id: 'conviction', label: 'Conviction Score', icon: '🎯' },
-  { id: 'funding', label: 'Funding Rate', icon: '⚡' },
-  { id: 'economic', label: 'Economic Calendar', icon: '📅' },
+const CATEGORIES: Array<{ id: NotificationCategory; label: string }> = [
+  { id: 'price', label: 'Bitcoin price moves' },
+  { id: 'sentiment', label: 'Extreme fear or greed' },
+  { id: 'conviction', label: 'Conviction score' },
+  { id: 'funding', label: 'Funding rate' },
+  { id: 'economic', label: 'Economic releases' },
 ]
-
-interface NotificationPanelProps {
-  onClose: () => void
-}
+const MOVES = ['3%', '5%', '10%'] as const
 
 function timeAgo(ts: number): string {
-  const diff = Date.now() - ts
-  const mins = Math.floor(diff / 60_000)
+  const mins = Math.floor((Date.now() - ts) / 60_000)
   if (mins < 1) return 'just now'
-  if (mins < 60) return `${mins}m ago`
+  if (mins < 60) return `${mins} min ago`
   const hrs = Math.floor(mins / 60)
-  if (hrs < 24) return `${hrs}h ago`
-  return `${Math.floor(hrs / 24)}d ago`
+  return hrs < 24 ? `${hrs} h ago` : `${Math.floor(hrs / 24)} d ago`
 }
 
-export function NotificationPanel({ onClose: _onClose }: NotificationPanelProps) {
-  const { settings, updateSettings, updateCategory, requestPermission, permissionStatus, recentNotifications } =
-    useNotifications()
-
-  const supported = isNotificationSupported()
+export function NotificationPanel() {
+  const { settings, updateSettings, updateCategory, requestPermission, permissionStatus, recentNotifications } = useNotifications()
 
   return (
-    <div
-      className="absolute right-0 top-full mt-2 z-50 w-72 rounded-xl border text-sm overflow-hidden"
-      style={{
-        background: 'rgba(8,11,16,0.97)',
-        borderColor: 'rgba(255,255,255,0.07)',
-        boxShadow: '0 8px 32px rgba(0,0,0,0.7)',
-        backdropFilter: 'blur(16px)',
-      }}
-    >
-      {/* Unsupported browser */}
-      {!supported && (
-        <div className="px-4 py-3 text-white/40 text-xs text-center">
-          Notifications not supported in this browser
-        </div>
-      )}
-
-      {/* Permission denied */}
-      {supported && permissionStatus === 'denied' && (
-        <div className="px-4 py-3 rounded-t-xl bg-red-500/10 border-b border-white/[0.06]">
-          <p className="text-[11px] text-red-400/80 leading-snug">
-            Notifications are blocked. Reset permission in your browser settings to enable them.
-          </p>
-        </div>
-      )}
-
-      {/* Permission request banner */}
-      {supported && permissionStatus === 'default' && (
-        <div className="px-4 py-3 rounded-t-xl bg-[#f59e0b]/10 border-b border-white/[0.06]">
-          <button
-            onClick={requestPermission}
-            className="w-full flex items-center gap-2 text-[#f59e0b] text-xs font-medium hover:text-[#fbbf24] transition-colors"
-          >
-            <span>🔔</span>
-            <span>Enable browser notifications</span>
-            <span className="ml-auto text-white/30">→</span>
-          </button>
-        </div>
-      )}
-
-      {/* Main content */}
-      {supported && (
-        <div className="px-4 py-3">
-          {/* Header row */}
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-[12px] font-semibold text-white/70 uppercase tracking-widest">
-              Notifications
-            </span>
-            <Toggle
-              enabled={settings.enabled}
-              onChange={(v) => updateSettings({ enabled: v })}
-            />
+    <div className="absolute top-full right-0 z-50 mt-2 w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl border border-white/12 bg-[#16213a]/95 p-4 text-sm text-ink shadow-[0_24px_60px_rgba(0,0,0,0.55)] backdrop-blur-xl">
+      {!isNotificationSupported() ? (
+        <p className="text-ink-2">This browser does not support notifications.</p>
+      ) : (
+        <>
+          <div className="flex items-center justify-between">
+            <h2 className="font-(family-name:--font-display) text-lg font-bold tracking-tight">Notifications</h2>
+            <Toggle label="All notifications" enabled={settings.enabled} onChange={(v) => updateSettings({ enabled: v })} />
           </div>
+          {permissionStatus === 'denied' && <p className="mt-2 text-[13px] leading-snug text-serious">▲ Blocked by your browser. Allow notifications for this site in its settings.</p>}
+          {permissionStatus === 'default' && (
+            <button onClick={requestPermission} className={`${buttonClass} mt-3 w-full`}>Allow notifications in this browser</button>
+          )}
 
-          {/* Divider */}
-          <div className="h-px bg-white/[0.06] mb-3" />
-
-          {/* Category rows */}
-          <div className={`space-y-2.5 transition-opacity ${settings.enabled ? 'opacity-100' : 'opacity-40 pointer-events-none'}`}>
-            {CATEGORY_META.map(({ id, label, icon }) => (
+          <div className={`mt-4 space-y-3 transition-opacity ${settings.enabled ? '' : 'pointer-events-none opacity-45'}`} inert={!settings.enabled}>
+            {CATEGORIES.map(({ id, label }) => (
               <div key={id} className="flex items-center justify-between gap-3">
-                <div className="flex items-center gap-2 min-w-0">
-                  <span className="text-[13px] select-none flex-shrink-0">{icon}</span>
-                  <span className="text-[12px] text-white/60 truncate">{label}</span>
-                </div>
-                <Toggle
-                  enabled={settings.categories[id]}
-                  onChange={(v) => updateCategory(id, v)}
-                />
+                <span>{label}</span>
+                <Toggle label={label} enabled={settings.categories[id]} onChange={(v) => updateCategory(id, v)} />
               </div>
             ))}
-
-            {/* Price threshold selector */}
             {settings.categories.price && (
-              <div className="pt-1 pb-0.5">
-                <p className="text-[10px] text-white/25 uppercase tracking-widest mb-2">
-                  Price move threshold
-                </p>
-                <div className="flex gap-1.5">
-                  {([3, 5, 10] as const).map((pct) => (
-                    <button
-                      key={pct}
-                      onClick={() => updateSettings({ priceThreshold: pct })}
-                      className={`flex-1 py-1 rounded-md text-[11px] font-semibold border transition-colors ${
-                        settings.priceThreshold === pct
-                          ? 'border-[#00A3FF] text-[#00A3FF] bg-[#00A3FF]/10'
-                          : 'border-white/10 text-white/35 hover:border-white/20 hover:text-white/50'
-                      }`}
-                    >
-                      {pct}%
-                    </button>
-                  ))}
-                </div>
+              <div>
+                <p className="mb-1.5 text-[13px] text-ink-2">Tell me when Bitcoin moves by</p>
+                <Segmented
+                  label="Bitcoin move that triggers a notification"
+                  options={MOVES}
+                  value={`${settings.priceThreshold}%` as (typeof MOVES)[number]}
+                  onChange={(v) => updateSettings({ priceThreshold: parseInt(v) as typeof settings.priceThreshold })}
+                />
               </div>
             )}
           </div>
 
-          {/* Recent notifications */}
           {recentNotifications.length > 0 && (
-            <>
-              <div className="h-px bg-white/[0.06] mt-3 mb-2.5" />
-              <p className="text-[10px] text-white/25 uppercase tracking-widest mb-2">Recent</p>
-              <div className="space-y-2">
-                {recentNotifications.map((n) => {
-                  const meta = CATEGORY_META.find((m) => m.id === n.category)
-                  return (
-                    <div key={n.id} className="flex items-start gap-2">
-                      <span className="text-[12px] flex-shrink-0 mt-0.5 opacity-60">{meta?.icon ?? '🔔'}</span>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-baseline justify-between gap-1">
-                          <span className="text-[11px] text-white/70 font-medium truncate leading-snug">{n.title}</span>
-                          <span className="text-[10px] text-white/25 flex-shrink-0">{timeAgo(n.firedAt)}</span>
-                        </div>
-                        <p className="text-[10px] text-white/35 leading-snug mt-0.5 line-clamp-2">{n.body}</p>
-                      </div>
+            <div className="mt-4 border-t border-white/12 pt-3">
+              <h3 className="mb-2 text-[13px] text-ink-2">Recent</h3>
+              <ul className="space-y-2.5">
+                {recentNotifications.map((n) => (
+                  <li key={n.id}>
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="truncate font-medium">{n.title}</span>
+                      <span className="flex-shrink-0 text-xs text-ink-3">{timeAgo(n.firedAt)}</span>
                     </div>
-                  )
-                })}
-              </div>
-            </>
+                    <p className="line-clamp-2 text-[13px] leading-snug text-ink-2">{n.body}</p>
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
-
-          {/* Footer */}
-          <p className="mt-3 text-[10px] text-white/20 leading-relaxed">
-            Alerts fire once per 4–20h · Install as PWA for background delivery
-          </p>
-        </div>
+          <p className="mt-4 text-xs leading-relaxed text-ink-3">Each alert waits 4 to 20 hours before it can repeat. Install the dashboard as an app to receive them in the background.</p>
+        </>
       )}
     </div>
   )

@@ -1,5 +1,7 @@
 import { NextResponse } from 'next/server'
 import { fetchFREDSeries } from '@/lib/api/fred'
+import { recessionOdds } from '@/lib/calc/recession'
+import { shiftMonths, thin } from '@/lib/calc/series-stats'
 
 export type DataPoint = { date: string; value: number }
 
@@ -63,6 +65,24 @@ export interface EconomicData {
       globalComposite: { value: number; change: number; date: string }
     }
   }
+  /** What the three gauges read, longest history first where it matters. */
+  gauges: {
+    /** Chicago Fed financial conditions, from 1971: 0 is average, above is tighter. */
+    conditions: DataPoint[]
+    conditionsAdjusted: DataPoint[]
+    stress: DataPoint[]
+    /** Chance of recession a year on, in percent, dated at the month it is about. */
+    recessionOdds: DataPoint[]
+    sahm: DataPoint[]
+    /** Chance that a recession is under way, in percent. */
+    recessionNow: DataPoint[]
+    activity3m: DataPoint[]
+    gdp: DataPoint[]
+    gdpNow: DataPoint[]
+    weekly: DataPoint[]
+    /** The Fed's own estimate of long-run growth, in percent. */
+    longRunGrowth: number | null
+  }
   recessionBands: RecessionBand[]
 }
 
@@ -92,22 +112,25 @@ function computeYoY(sorted: DataPoint[]): DataPoint[] {
   return result
 }
 
+// Month-on-month figures are only produced when the month before exists. Some
+// months were never published (US CPI, October 2025), and comparing across the
+// gap would show two months of change as one.
+
 /** Absolute MoM change (e.g. NFP in thousands). */
 function computeMoMChange(sorted: DataPoint[]): DataPoint[] {
-  return sorted.slice(1).map((p, i) => ({
-    date: p.date,
-    value: Math.round((p.value - sorted[i].value) * 10) / 10,
-  }))
+  return sorted.flatMap((p, i) => {
+    const prior = sorted[i - 1]
+    if (!prior || prior.date !== shiftMonths(p.date, -1)) return []
+    return [{ date: p.date, value: Math.round((p.value - prior.value) * 10) / 10 }]
+  })
 }
 
 /** MoM % change (e.g. retail sales). */
 function computeMoMPct(sorted: DataPoint[]): DataPoint[] {
-  return sorted.slice(1).map((p, i) => {
-    const prior = sorted[i].value
-    return {
-      date: p.date,
-      value: prior !== 0 ? Math.round(((p.value - prior) / Math.abs(prior)) * 1000) / 10 : 0,
-    }
+  return sorted.flatMap((p, i) => {
+    const prior = sorted[i - 1]
+    if (!prior || prior.value === 0 || prior.date !== shiftMonths(p.date, -1)) return []
+    return [{ date: p.date, value: Math.round(((p.value - prior.value) / Math.abs(prior.value)) * 1000) / 10 }]
   })
 }
 
@@ -166,7 +189,7 @@ export async function GET() {
       fetchFREDSeries('CPIAUCSL',        '1995-01-01', 21600),
       fetchFREDSeries('CPILFESL',        '1995-01-01', 21600),
       fetchFREDSeries('PCEPILFE',        '1995-01-01', 21600),
-      fetchFREDSeries('PPIACO',          '1995-01-01', 21600),
+      fetchFREDSeries('PPIFIS',          '2009-01-01', 21600), // PPI final demand, the headline figure (starts Nov 2009)
       fetchFREDSeries('UNRATE',          '1995-01-01', 21600),
       fetchFREDSeries('PAYEMS',          '1995-01-01', 21600),
       fetchFREDSeries('ICSA',            '1995-01-01', 21600),
@@ -181,6 +204,18 @@ export async function GET() {
       fetchFREDSeries('BSCICP03USM460S', '2012-01-01', 21600), // OECD US Services Business Confidence (data from ~2012)
       fetchFREDSeries('BSCICP02OTQ460S', '2012-01-01', 21600), // OECD Global Composite (data from ~2012)
       fetchFREDSeries('USREC',           '1995-01-01', 86400), // NBER recession indicator (daily cache)
+      fetchFREDSeries('NFCI',            '1971-01-01', 21600), // whole history, to rank today against it
+      fetchFREDSeries('ANFCI',           '1995-01-01', 21600),
+      fetchFREDSeries('STLFSI4',         '1995-01-01', 21600),
+      fetchFREDSeries('GS10',            '1994-01-01', 21600), // monthly averages, as the New York Fed's model uses
+      fetchFREDSeries('TB3MS',           '1994-01-01', 21600),
+      fetchFREDSeries('SAHMREALTIME',    '1995-01-01', 21600),
+      fetchFREDSeries('RECPROUSM156N',   '1995-01-01', 21600),
+      fetchFREDSeries('CFNAIMA3',        '1995-01-01', 21600),
+      fetchFREDSeries('A191RL1Q225SBEA', '1995-01-01', 21600),
+      fetchFREDSeries('GDPNOW',          '2011-01-01', 21600),
+      fetchFREDSeries('WEI',             '2008-01-01', 21600),
+      fetchFREDSeries('GDPC1MDLR',       '2012-01-01', 86400),
     ])
     const emptyMap = () => new Map<string, number>()
     const getMap = (r: PromiseSettledResult<Map<string, number>>) =>
@@ -191,6 +226,7 @@ export async function GET() {
       napmMap, indproMap, umcsentMap, rsxfsMap,
       t10y2yMap, t10y3mMap, cfnaiMap,
       servicesConfMap, globalCompMap, usrecMap,
+      nfciMap, anfciMap, stressMap, gs10Map, billMap, sahmMap, recProbMap, cfnai3Map, gdpMap, gdpNowMap, weiMap, longRunMap,
     ] = settled.map(getMap)
 
     // ── Inflation ───────────────────────────────────────────────────────
@@ -305,8 +341,8 @@ export async function GET() {
         },
       },
       leading: {
-        yieldCurve10y2y: t10y2yArr,
-        yieldCurve10y3m: t10y3mArr,
+        yieldCurve10y2y: thin(t10y2yArr),
+        yieldCurve10y3m: thin(t10y3mArr),
         cfnai:           cfnaiArr,
         latest: {
           spread10y2y: { value: r1(last(t10y2yArr)?.value ?? 0), date: last(t10y2yArr)?.date ?? '' },
@@ -335,6 +371,19 @@ export async function GET() {
             date:   last(globalCompArr)?.date ?? '',
           },
         },
+      },
+      gauges: {
+        conditions:         mapToArray(nfciMap),
+        conditionsAdjusted: mapToArray(anfciMap),
+        stress:             mapToArray(stressMap),
+        recessionOdds:      recessionOdds(mapToArray(gs10Map), mapToArray(billMap)),
+        sahm:               mapToArray(sahmMap),
+        recessionNow:       mapToArray(recProbMap),
+        activity3m:         mapToArray(cfnai3Map),
+        gdp:                mapToArray(gdpMap),
+        gdpNow:             mapToArray(gdpNowMap),
+        weekly:             mapToArray(weiMap),
+        longRunGrowth:      last(mapToArray(longRunMap))?.value ?? null,
       },
       recessionBands,
     }

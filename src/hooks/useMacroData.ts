@@ -1,9 +1,10 @@
 'use client'
+import { apiPath } from '@/lib/api-path'
 import { useQuery } from '@tanstack/react-query'
 import type { MacroData } from '@/app/api/macro/route'
 
 async function fetchMacro(): Promise<MacroData> {
-  const res = await fetch('/api/macro')
+  const res = await fetch(apiPath('/api/macro'))
   if (!res.ok) throw new Error(`Macro fetch failed: ${res.status}`)
   return res.json() as Promise<MacroData>
 }

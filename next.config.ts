@@ -9,10 +9,13 @@ import type { NextConfig } from "next";
 // bare-/api mapping proxies to this deployment itself (localhost in dev).
 const selfOrigin =
   process.env.NODE_ENV === "development"
-    ? "http://localhost:3000"
+    ? `http://localhost:${process.env.PORT ?? 3000}`
     : "https://btc-dashboard-five.vercel.app";
 
 const nextConfig: NextConfig = {
+  // metisaihk.com passes the home page on as /demo/dashboard/. Redirecting that slash
+  // away sends the visitor straight back to the same address, for ever.
+  skipTrailingSlashRedirect: true,
   basePath: "/demo/dashboard",
   async rewrites() {
     return [
@@ -27,8 +30,11 @@ const nextConfig: NextConfig = {
       { source: "/", destination: "/demo/dashboard", basePath: false, permanent: false },
       { source: "/global/:path*", destination: "/demo/dashboard/global/:path*", basePath: false, permanent: false },
       { source: "/bitcoin/:path*", destination: "/demo/dashboard/bitcoin/:path*", basePath: false, permanent: false },
-      { source: "/desk/:path*", destination: "/demo/dashboard/desk/:path*", basePath: false, permanent: false },
-      { source: "/morning-brief/:path*", destination: "/demo/dashboard/morning-brief/:path*", basePath: false, permanent: false },
+      // Retired pages: send old links and bookmarks to the home page, not a 404.
+      { source: "/desk/:path*", destination: "/demo/dashboard", basePath: false, permanent: false },
+      { source: "/morning-brief/:path*", destination: "/demo/dashboard", basePath: false, permanent: false },
+      { source: "/demo/dashboard/desk/:path*", destination: "/demo/dashboard", basePath: false, permanent: false },
+      { source: "/demo/dashboard/morning-brief/:path*", destination: "/demo/dashboard", basePath: false, permanent: false },
     ];
   },
 };

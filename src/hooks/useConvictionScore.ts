@@ -18,7 +18,7 @@ import { calcFundamentalScore } from '@/lib/calc/fundamental-scores'
  * no additional network requests are made.
  */
 export function useConvictionScore(): { score: number | null } {
-  const { candles } = useCandles('1d', 500)
+  const { candles } = useCandles('1d')
   const { candles: historyCandles } = useHistoricalData()
   const { data: dominanceData } = useDominance()
   const { current: fgCurrent } = useFearGreed()

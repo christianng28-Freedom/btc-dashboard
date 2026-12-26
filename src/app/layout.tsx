@@ -5,11 +5,9 @@ import { QueryProvider } from '@/providers/QueryProvider'
 import { ThemeProvider } from '@/providers/ThemeProvider'
 import { WebSocketProvider } from '@/providers/WebSocketProvider'
 import { NotificationProvider } from '@/providers/NotificationProvider'
-import { TopBar } from '@/components/layout/TopBar'
-import { NavSidebar } from '@/components/layout/NavSidebar'
-import { MainArea } from '@/components/layout/MainArea'
+import { display } from '@/components/home/fonts'
+import { Shell } from '@/components/layout/Shell'
 import { RegisterSW } from '@/components/layout/RegisterSW'
-import { AuroraBackground } from '@/components/layout/AuroraBackground'
 
 const inter = Inter({
   subsets: ['latin'],
@@ -46,7 +44,7 @@ export const viewport: Viewport = {
   initialScale: 1,
   minimumScale: 1,
   viewportFit: 'cover',
-  themeColor: '#05070A',
+  themeColor: '#0c1424',
 }
 
 export default function RootLayout({
@@ -55,21 +53,14 @@ export default function RootLayout({
   children: React.ReactNode
 }) {
   return (
-    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable}`}>
-      <body className="bg-[#05070A] text-[#e0e0e0] min-h-screen">
+    <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable} ${display.variable}`}>
+      <body className="bg-page text-ink min-h-screen">
         <RegisterSW />
-        <AuroraBackground />
         <QueryProvider>
           <ThemeProvider>
             <WebSocketProvider>
               <NotificationProvider>
-                <div className="app-shell flex flex-col h-screen overflow-hidden">
-                  <TopBar />
-                  <div className="flex flex-1 overflow-hidden">
-                    <NavSidebar />
-                    <MainArea>{children}</MainArea>
-                  </div>
-                </div>
+                <Shell>{children}</Shell>
               </NotificationProvider>
             </WebSocketProvider>
           </ThemeProvider>

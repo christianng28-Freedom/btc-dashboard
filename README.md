@@ -14,7 +14,7 @@ Built for portfolio managers and sophisticated investors who need macro context 
 - **Fundamental** — Fear & Greed gauge, Futures Open Interest, Funding Rate, macro snapshot cards
 - **Market Cap Context** — Asset bar charts, treemaps, comparisons, What-If slider, log growth charts, network value analysis
 - **On-Chain** — Integrated on-chain metrics
-- **Regulation** — Nation-state adoption tracker, regulation events timeline
+- **Regulation** — How each country treats Bitcoin, and what changed when
 
 ### Global Outlook
 - **Economic** — CPI, unemployment, Fed rates, M2 metrics via FRED
@@ -63,7 +63,8 @@ A composite conviction scoring system (0–100) with labels: **Strong Buy / Buy 
 | Mempool.space | Mempool size, fee rates |
 | Alternative.me | Fear & Greed Index |
 | Stooq | Commodity and index fallback data |
-| Google Gemini | Morning briefing generation, news feed |
+| CoinMetrics (community) | MVRV, used to derive NUPL |
+| Finnhub | Equity watchlist fundamentals |
 
 ---
 
@@ -87,9 +88,9 @@ src/
 │   ├── charts/           # 15+ chart types
 │   ├── dashboard/        # Summary panels, alerts
 │   ├── fundamental/      # Fear/Greed, OI, funding rate cards
-│   ├── global/           # Macro calendar, briefing, news
+│   ├── global/           # Home page, macro and market panels
 │   ├── market-cap/       # Asset comparison, treemaps, What-If slider
-│   ├── adoption/         # Nation-state map, regulation tracker
+│   ├── regulation/       # World map and globe of the rules, rule changes
 │   ├── backtest/         # Backtesting engine
 │   └── widgets/          # Gauge charts, halving countdown
 ├── hooks/                # 30+ custom React hooks
@@ -108,7 +109,7 @@ src/
 
 - Node.js 18+
 - A [FRED API key](https://fred.stlouisfed.org/docs/api/api_key.html) (free)
-- A [Google Gemini API key](https://aistudio.google.com/app/apikey) (for briefing/news features)
+- A [Finnhub API key](https://finnhub.io) (free, for the equity watchlist)
 
 ### Installation
 
@@ -124,7 +125,7 @@ Create a `.env.local` file in the root:
 
 ```env
 FRED_API_KEY=your_fred_api_key
-GEMINI_API_KEY=your_gemini_api_key
+FINNHUB_API_KEY=your_finnhub_api_key
 ```
 
 ### Development

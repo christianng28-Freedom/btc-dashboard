@@ -28,15 +28,7 @@ import {
   type NotificationCategory,
   type NotificationHistoryEntry,
 } from '@/lib/notifications'
-import macroCalendar from '@/data/macro-calendar.json'
-
-interface CalendarEvent {
-  date: string
-  event: string
-  period: string
-  category: string
-  description: string
-}
+import { CALENDAR } from '@/lib/markets/calendar'
 
 interface NotificationContextValue {
   settings: NotificationSettings
@@ -287,15 +279,15 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     if (!settings.enabled || !settings.categories.economic) return
 
     const checkCalendar = () => {
-      const todayUtc = new Date().toISOString().slice(0, 10)
-      const events = macroCalendar as CalendarEvent[]
-      const todaysEvents = events.filter((e) => e.date === todayUtc)
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date())
+      const todaysEvents = CALENDAR.filter((e) => e.date === today)
 
       for (const event of todaysEvents) {
-        const key = `econ-${event.date}-${event.event}`
+        const key = `econ-${event.date}-${event.key}`
+        const what = event.category === 'fomc' ? event.description : `${event.description} for ${event.period}`
         fireNotification(
-          `${event.event} Release Day`,
-          `${event.description} data for ${event.period} is due today.`,
+          `${event.event} today`,
+          `${what} is due at ${event.time} New York time.`,
           key,
           'economic'
         )

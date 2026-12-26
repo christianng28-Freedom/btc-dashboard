@@ -12,57 +12,11 @@ export function formatPrice(n: number): string {
 }
 
 /**
- * Format a percentage change with sign.
- * e.g. 2.4 -> "+2.40%", -1.2 -> "-1.20%"
- */
-export function formatChange(n: number): string {
-  const sign = n >= 0 ? '+' : ''
-  return `${sign}${n.toFixed(2)}%`
-}
-
-/**
- * Format a large volume as a compact USD string.
- * e.g. 1_200_000_000 -> "$1.2B"
- */
-export function formatVolume(n: number): string {
-  if (n >= 1_000_000_000_000) {
-    return `$${(n / 1_000_000_000_000).toFixed(2)}T`
-  }
-  if (n >= 1_000_000_000) {
-    return `$${(n / 1_000_000_000).toFixed(1)}B`
-  }
-  if (n >= 1_000_000) {
-    return `$${(n / 1_000_000).toFixed(0)}M`
-  }
-  return `$${formatNumber(n)}`
-}
-
-/**
  * Format a number with thousands separators.
  * e.g. 1234567 -> "1,234,567"
  */
 export function formatNumber(n: number): string {
   return new Intl.NumberFormat('en-US').format(Math.round(n))
-}
-
-/**
- * Format a number in compact notation.
- * e.g. 1_200_000_000_000 -> "1.2T", 500_000_000 -> "500B", 120_000_000 -> "120M"
- */
-export function formatCompact(n: number): string {
-  if (n >= 1_000_000_000_000) {
-    return `${(n / 1_000_000_000_000).toFixed(1)}T`
-  }
-  if (n >= 1_000_000_000) {
-    return `${(n / 1_000_000_000).toFixed(0)}B`
-  }
-  if (n >= 1_000_000) {
-    return `${(n / 1_000_000).toFixed(0)}M`
-  }
-  if (n >= 1_000) {
-    return `${(n / 1_000).toFixed(0)}K`
-  }
-  return String(n)
 }
 
 /**
@@ -91,3 +45,13 @@ export function formatSats(sats: number): string {
   const btc = sats / 1e8
   return `${btc.toFixed(8)} BTC`
 }
+
+/** Fixed decimals with a sign, and no sign on a value that rounds to zero. */
+export function signed(v: number, digits: number, unit = ''): string {
+  const body = Math.abs(v).toFixed(digits)
+  const sign = Number(body) === 0 ? '' : v > 0 ? '+' : '\u2212'
+  return `${sign}${body}${unit}`
+}
+
+/** "Extreme Fear" as "Extreme fear". */
+export const sentence = (text: string) => text.charAt(0) + text.slice(1).toLowerCase()

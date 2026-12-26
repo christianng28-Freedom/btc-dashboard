@@ -181,7 +181,7 @@
     "country": "United States",
     "region": "Americas",
     "title": "US Strategic Bitcoin Reserve Custody Framework Formalised",
-    "description": "In March 2026 the US formalised the custody and governance framework behind the Strategic Bitcoin Reserve, with publicly reported government holdings around 325,000–328,000 BTC. The framework codifies long-term hold policy for seized and acquired coins, while the BITCOIN Act — mandating purchase of up to 1 million BTC over five years with a 20-year minimum hold — remains pending in Congress.",
+    "description": "In March 2026 the US formalised the custody and governance framework behind the Strategic Bitcoin Reserve, with publicly reported government holdings around 325,000–328,000 BTC. The framework codifies long-term hold policy for seized and acquired coins, while the BITCOIN Act (mandating purchase of up to 1 million BTC over five years with a 20-year minimum hold) remains pending in Congress.",
     "sentiment": "bullish",
     "category": "Framework",
     "source": "US Treasury"
@@ -192,7 +192,7 @@
     "country": "Brazil",
     "region": "Americas",
     "title": "Brazil Reintroduces RESBit National Bitcoin Reserve Bill",
-    "description": "Brazil's Congress reintroduced legislation proposing a sovereign Bitcoin reserve (RESBit) that would accumulate up to 1 million BTC over five years — roughly 5% of total supply — managed by the Central Bank and Finance Ministry. The bill positions Brazil as the largest emerging market pursuing strategic Bitcoin accumulation.",
+    "description": "Brazil's Congress reintroduced legislation proposing a sovereign Bitcoin reserve (RESBit) that would accumulate up to 1 million BTC over five years (roughly 5% of total supply) managed by the Central Bank and Finance Ministry. The bill positions Brazil as the largest emerging market pursuing strategic Bitcoin accumulation.",
     "sentiment": "bullish",
     "category": "Framework",
     "source": "Câmara dos Deputados"
@@ -203,7 +203,7 @@
     "country": "Hong Kong",
     "region": "Asia-Pacific",
     "title": "Hong Kong Stablecoins Ordinance Takes Effect",
-    "description": "Hong Kong's Stablecoins Ordinance came into force, requiring HKMA licences for issuers of fiat-referenced stablecoins issued in Hong Kong or referencing the HK dollar. The regime — full reserve backing, redemption at par, and ongoing disclosure — anchors Hong Kong's bid to be Asia's regulated digital-asset hub.",
+    "description": "Hong Kong's Stablecoins Ordinance came into force, requiring HKMA licences for issuers of fiat-referenced stablecoins issued in Hong Kong or referencing the HK dollar. The regime (full reserve backing, redemption at par, and ongoing disclosure) anchors Hong Kong's bid to be Asia's regulated digital-asset hub.",
     "sentiment": "neutral",
     "category": "Framework",
     "source": "HKMA"
@@ -213,7 +213,7 @@
     "date": "2025-07-18",
     "country": "United States",
     "region": "Americas",
-    "title": "GENIUS Act Signed — US Stablecoin Framework",
+    "title": "GENIUS Act Signed, US Stablecoin Framework",
     "description": "President Trump signed the GENIUS Act, the first comprehensive US federal framework for payment stablecoins. Issuers must back tokens 1:1 with cash or short-term Treasuries and publish monthly reserve disclosures. The law was widely read as the first leg of full US digital-asset regulatory clarity.",
     "sentiment": "bullish",
     "category": "Framework",
@@ -291,7 +291,7 @@
     "country": "Hong Kong",
     "region": "Asia-Pacific",
     "title": "Hong Kong Approves Spot Bitcoin & Ether ETFs",
-    "description": "Hong Kong's SFC approved spot Bitcoin and Ether ETF listings for three issuers — ChinaAMC, Bosera, and HashKey. The move positions Hong Kong as the first major Asian financial hub to allow retail access to spot crypto ETFs.",
+    "description": "Hong Kong's SFC approved spot Bitcoin and Ether ETF listings for three issuers: ChinaAMC, Bosera, and HashKey. The move positions Hong Kong as the first major Asian financial hub to allow retail access to spot crypto ETFs.",
     "sentiment": "bullish",
     "category": "ETF",
     "source": "SFC"
@@ -379,7 +379,7 @@
     "country": "Switzerland",
     "region": "Europe",
     "title": "Switzerland DLT Act Fully Operative",
-    "description": "Switzerland's DLT Act — amending nine federal laws to accommodate distributed ledger technology — came into full effect, providing legal clarity for tokenised securities, DeFi, and digital asset custodians. Switzerland continues to lead Europe in crypto-friendly legislation.",
+    "description": "Switzerland's DLT Act (amending nine federal laws to accommodate distributed ledger technology) came into full effect, providing legal clarity for tokenised securities, DeFi, and digital asset custodians. Switzerland continues to lead Europe in crypto-friendly legislation.",
     "sentiment": "bullish",
     "category": "Framework",
     "source": "Swiss Federal Council"
@@ -423,7 +423,7 @@
     "country": "India",
     "region": "Asia-Pacific",
     "title": "India Introduces 30% Crypto Tax",
-    "description": "India's Finance Act introduced a 30% flat tax on income from virtual digital assets and a 1% TDS on transfers. The punitive tax structure — with no ability to offset losses across assets — was widely seen as discouraging domestic crypto activity.",
+    "description": "India's Finance Act introduced a 30% flat tax on income from virtual digital assets and a 1% TDS on transfers. The punitive tax structure (with no ability to offset losses across assets) was widely seen as discouraging domestic crypto activity.",
     "sentiment": "bearish",
     "category": "Tax",
     "source": "Indian Finance Ministry"
@@ -445,7 +445,7 @@
     "country": "Germany",
     "region": "Europe",
     "title": "Germany Confirms Bitcoin Tax-Free After 1 Year",
-    "description": "Germany's Federal Ministry of Finance formally confirmed that Bitcoin and Ether held for more than one year are exempt from capital gains tax for retail investors — regardless of whether coins were used in staking or lending. Germany remains the most favourable G7 country for long-term Bitcoin holders.",
+    "description": "Germany's Federal Ministry of Finance formally confirmed that Bitcoin and Ether held for more than one year are exempt from capital gains tax for retail investors, regardless of whether coins were used in staking or lending. Germany remains the most favourable G7 country for long-term Bitcoin holders.",
     "sentiment": "bullish",
     "category": "Tax",
     "source": "German Federal Ministry of Finance"

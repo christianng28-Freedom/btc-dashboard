@@ -1,122 +1,117 @@
 'use client'
+import { type Tone, Tile } from '@/components/look/tiles'
+import { SCORE_ZONES } from '@/lib/calc/score-label'
 
 /**
- * Shared primitives for the conviction design language:
- * scores live on a 0–100 buy→sell axis, displayed as a position marker on a
- * green→amber→red gradient band. Used by the overview conviction panel and
- * the per-tab score cards so every score in the app reads the same way.
+ * Scores run from 0, a strong buy, to 100, a strong sell. The dial and the rows
+ * below draw them the same way on every tab: teal pulls to buy, orange to sell.
  */
 
-const BAND_GRADIENT =
-  'linear-gradient(to right, #16a34a 0%, #22c55e 15%, #86efac 30%, #f59e0b 50%, #f87171 72%, #ef4444 100%)'
+const clamp = (v: number) => Math.max(0, Math.min(100, v))
 
-// Zone boundaries from scoreLabel(): 15 / 35 / 65 / 85
-const ZONE_TICKS = [15, 35, 65, 85]
+/** A point on the dial, whose half circle is 200 wide with its centre at (110, 110). */
+const onArc = (score: number, r: number) => {
+  const a = Math.PI * (1 - clamp(score) / 100)
+  return [110 + r * Math.cos(a), 110 - r * Math.sin(a)] as const
+}
 
-export function BandScale({
+export function ScoreDial({
   score,
-  height = 8,
-  ticks = ZONE_TICKS,
+  name,
+  text,
+  zones = SCORE_ZONES,
+  className = '',
 }: {
-  score: number
-  height?: number
-  /** Zone boundary ticks — override for scales with different zones (e.g. Fear & Greed) */
-  ticks?: number[]
+  score: number | null
+  /** What is scored, for screen readers. */
+  name: string
+  /** What to write on the dial when it does not show a score out of 100. */
+  text?: string
+  zones?: ReadonlyArray<{ to: number; label: string; color: string }>
+  className?: string
 }) {
-  const clamped = Math.max(0, Math.min(100, score))
+  const zone = score == null ? null : zones.find((z) => score <= z.to) ?? zones[zones.length - 1]
+  const [mx, my] = onArc(score ?? 50, 92)
   return (
-    <div className="relative w-full" style={{ height: height + 10 }}>
-      <div
-        className="absolute inset-x-0 rounded-full opacity-90"
-        style={{ height, top: 5, background: BAND_GRADIENT }}
-      />
-      {ticks.map((t) => (
-        <div
-          key={t}
-          className="absolute w-px bg-[#05070A] opacity-70"
-          style={{ left: `${t}%`, height, top: 5 }}
-        />
-      ))}
-      <div
-        className="absolute rounded-full border-2 border-white bg-[#0d0d14] shadow-[0_0_6px_rgba(255,255,255,0.45)]"
-        style={{
-          width: height + 8,
-          height: height + 8,
-          top: 1,
-          left: `calc(${clamped}% - ${(height + 8) / 2}px)`,
-        }}
-      />
-    </div>
+    <svg viewBox="0 0 220 132" className={`w-full overflow-visible ${className}`} role="img" aria-label={zone ? `${name}: ${text ?? `${Math.round(score!)} out of 100`}, ${zone.label.toLowerCase()}` : `${name}: waiting for figures`}>
+      {zones.map((z, i) => {
+        const from = i ? zones[i - 1].to : 0
+        const [a, b] = [onArc(from + (i ? 0.9 : 0), 92), onArc(z.to - (z.to < 100 ? 0.9 : 0), 92)]
+        const here = zone?.label === z.label
+        return <path key={z.label} d={`M${a[0]} ${a[1]}A92 92 0 0 1 ${b[0]} ${b[1]}`} fill="none" stroke={z.color} strokeWidth={here ? 17 : 11} opacity={zone && !here ? 0.42 : 1} />
+      })}
+      {zone && (
+        <>
+          <circle cx={mx} cy={my} r="17" fill={zone.color} opacity="0.35" />
+          <circle cx={mx} cy={my} r="10" fill="#fff" stroke="#0c1424" strokeWidth="3" />
+        </>
+      )}
+      <text x="110" y="98" textAnchor="middle" className="fill-white font-(family-name:--font-display) font-bold" fontSize={text && text.length > 3 ? 44 : 58} letterSpacing="-1.5">{zone ? text ?? Math.round(score!) : '…'}</text>
+      <text x="110" y="124" textAnchor="middle" className="font-semibold" fontSize="18" fill={zone?.color ?? '#c9d3e8'}>{zone?.label ?? 'Waiting'}</text>
+    </svg>
   )
 }
 
-export function LabelChip({ label, color, large = false }: { label: string; color: string; large?: boolean }) {
-  return (
-    <span
-      className={`font-mono font-bold rounded ${large ? 'text-sm px-2.5 py-1' : 'text-[10px] px-2 py-0.5'}`}
-      style={{ color, backgroundColor: `${color}1a`, border: `1px solid ${color}55` }}
-    >
-      {label.toUpperCase()}
-    </span>
-  )
-}
-
-/** Big score number + chip + full band with zone labels — the hero treatment */
-export function ScoreHero({
-  score,
-  label,
-  color,
-  subtitle,
-}: {
-  score: number
+export interface ScoreInput {
   label: string
-  color: string
-  subtitle?: string
-}) {
-  return (
-    <div>
-      <div className="flex items-end gap-4 flex-wrap">
-        <span className="text-6xl font-mono font-bold leading-none" style={{ color }}>
-          {Math.round(score)}
-        </span>
-        <div className="pb-1">
-          <LabelChip label={label} color={color} large />
-        </div>
-      </div>
-      <div className="mt-4">
-        <BandScale score={score} height={10} />
-        <div className="flex justify-between text-[9px] font-mono uppercase tracking-widest text-[#555] mt-0.5">
-          <span className="text-[#22c55e]">Strong Buy</span>
-          <span>Neutral</span>
-          <span className="text-[#ef4444]">Strong Sell</span>
-        </div>
-      </div>
-      {subtitle && <div className="text-[10px] text-[#555] font-mono mt-3">{subtitle}</div>}
-    </div>
-  )
-}
-
-/** Compact breakdown row: indicator name, weight, position marker on band */
-export function IndicatorRow({
-  label,
-  score,
-  weight,
-}: {
-  label: string
-  score: number
+  /** Null when the input is unavailable and left out of the total. */
+  score: number | null
   weight: string
-}) {
-  const color = score > 65 ? '#ef4444' : score > 35 ? '#f59e0b' : '#22c55e'
+}
+
+/** What each input pulls towards: a bar from the middle, left to buy or right to sell. */
+export function ScoreInputs({ inputs }: { inputs: ScoreInput[] }) {
+  if (!inputs.length) return null
   return (
-    <div className="flex items-center gap-2.5 text-[11px] font-mono">
-      <span className="text-[#888] w-32 shrink-0">{label}</span>
-      <div className="flex-1">
-        <BandScale score={score} height={5} />
+    <div role="table" aria-label="What makes up the score" className="text-[13px]">
+      <div role="row" className="mb-1.5 grid grid-cols-[minmax(6.5rem,10rem)_1fr_1.75rem_2.5rem] items-center gap-x-3 text-xs text-white/70">
+        <span role="columnheader" className="sr-only">Input</span>
+        <span role="columnheader" className="col-start-2 flex justify-between"><span>← Buy</span><span>Sell →</span></span>
+        <span role="columnheader" className="sr-only">Score</span>
+        <span role="columnheader" className="col-start-4 text-right">Weight</span>
       </div>
-      <span className="w-7 text-right shrink-0 font-bold" style={{ color }}>
-        {Math.round(score)}
-      </span>
-      <span className="text-[#555] w-8 text-right shrink-0">{weight}</span>
+      {inputs.map(({ label, score, weight }) => {
+        const at = clamp(score ?? 50)
+        const buy = at < 50
+        return (
+          <div role="row" key={label} className="grid min-h-8 grid-cols-[minmax(6.5rem,10rem)_1fr_1.75rem_2.5rem] items-center gap-x-3">
+            <span role="rowheader" className="leading-tight text-white/90">{label}</span>
+            {score == null ? (
+              <span role="cell" className="text-white/70">No figures, so left out of the score</span>
+            ) : (
+              <span role="cell" aria-hidden className="relative block h-3 rounded-full bg-white/8">
+                <span className="absolute inset-y-[-4px] left-1/2 w-px bg-white/45" />
+                <span
+                  className="absolute inset-y-0"
+                  style={
+                    buy
+                      ? { right: '50%', width: `${50 - at}%`, borderRadius: '99px 0 0 99px', background: 'linear-gradient(to left, #25b9a555, #35cdb8)' }
+                      : { left: '50%', width: `${at - 50}%`, borderRadius: '0 99px 99px 0', background: 'linear-gradient(to right, #ff7d4955, #ff8d5e)' }
+                  }
+                />
+              </span>
+            )}
+            <span role="cell" className="text-right font-semibold text-white tabular-nums">{score == null ? '' : Math.round(score)}</span>
+            <span role="cell" className="text-right text-white/70 tabular-nums">{weight}</span>
+          </div>
+        )
+      })}
     </div>
+  )
+}
+
+/** A tab's own score, with what each input adds to it. */
+export function ScoreTile({ tone, name, score, inputs, note, className }: { tone: Tone; name: string; score: number | null; inputs: ScoreInput[]; note: string; className?: string }) {
+  return (
+    <Tile tone={tone} className={className}>
+      <div className="grid items-center gap-x-12 gap-y-8 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
+        <div className="flex flex-col items-center text-center">
+          <h2 className="text-sm text-white/80">{name}</h2>
+          <ScoreDial score={score} name={name} className="mt-4 max-w-[290px]" />
+          <p className="mt-4 max-w-[40ch] text-xs leading-relaxed text-white/75">0 is a strong buy and 100 a strong sell. {note}</p>
+        </div>
+        <ScoreInputs inputs={inputs} />
+      </div>
+    </Tile>
   )
 }

@@ -1,28 +1,17 @@
 'use client'
-import { useState, useEffect } from 'react'
+import { useState } from 'react'
 import { OnChainContent } from './OnChainContent'
 
-interface Props {
-  isActive: boolean
-}
-
-// Mounts the on-chain iframe content once on first visit, then keeps it in the
-// DOM permanently — hidden via display:none when inactive. This preserves all
-// loaded iframes so returning to the tab is instant.
-export function PersistentOnChainPanel({ isActive }: Props) {
-  const [hasLoaded, setHasLoaded] = useState(false)
-
-  useEffect(() => {
-    if (isActive && !hasLoaded) {
-      setHasLoaded(true)
-    }
-  }, [isActive, hasLoaded])
-
-  // Don't render anything until the user first visits on-chain
-  if (!hasLoaded) return null
-
+/**
+ * Builds the On-chain tab on the first visit, then hides it instead of removing
+ * it, so its embedded charts are still loaded on the way back.
+ */
+export function PersistentOnChainPanel({ isActive }: { isActive: boolean }) {
+  const [visited, setVisited] = useState(isActive)
+  if (isActive && !visited) setVisited(true)
+  if (!visited) return null
   return (
-    <div style={{ display: isActive ? 'block' : 'none' }}>
+    <div className={isActive ? undefined : 'hidden'}>
       <OnChainContent />
     </div>
   )

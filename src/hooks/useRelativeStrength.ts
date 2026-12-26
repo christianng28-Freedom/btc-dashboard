@@ -1,3 +1,4 @@
+import { apiPath } from '@/lib/api-path'
 import { useQuery } from '@tanstack/react-query'
 
 export interface RatioPoint {
@@ -14,7 +15,7 @@ export interface RelativeStrengthData {
 }
 
 async function fetchRelativeStrength(): Promise<RelativeStrengthData> {
-  const res = await fetch('/api/relative-strength')
+  const res = await fetch(apiPath('/api/relative-strength'))
   if (!res.ok) throw new Error('Failed to fetch relative strength data')
   return res.json() as Promise<RelativeStrengthData>
 }

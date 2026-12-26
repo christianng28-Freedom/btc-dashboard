@@ -12,7 +12,7 @@ export const maxDuration = 60
  *
  * The canonical machine-readable snapshot: conviction scores with full
  * component breakdowns, raw indicator values, active alerts, and per-source
- * health. Consumed by the analyst agents and available for the UI.
+ * health. Available for the UI and for scripts.
  */
 export async function GET() {
   try {

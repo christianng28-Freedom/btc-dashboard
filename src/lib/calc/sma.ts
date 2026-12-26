@@ -14,9 +14,12 @@ export function calcSMA(
 
   const result: Array<{ time: number; value: number }> = []
 
-  for (let i = period - 1; i < data.length; i++) {
-    const sum = data.slice(i - period + 1, i + 1).reduce((acc, c) => acc + c.close, 0)
-    result.push({ time: data[i].time, value: sum / period })
+  // A running total, so a 200-week average over 12 years stays quick
+  let sum = 0
+  for (let i = 0; i < data.length; i++) {
+    sum += data[i].close
+    if (i >= period) sum -= data[i - period].close
+    if (i >= period - 1) result.push({ time: data[i].time, value: sum / period })
   }
 
   return result

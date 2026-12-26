@@ -1,743 +1,355 @@
 'use client'
-import { useState } from 'react'
-import {
-  ComposedChart,
-  AreaChart,
-  Area,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip,
-  Legend,
-  ReferenceLine,
-  ReferenceArea,
-  ResponsiveContainer,
-  CartesianGrid,
-} from 'recharts'
+import { useMemo } from 'react'
+import { monthYear, shortDate } from '@/components/home/ui'
+import { GaugeTile } from '@/components/look/GaugeTile'
+import { keyFigure } from '@/components/look/KeyFigures'
+import { latest, moveOver, ridge, since, yearsAgo } from '@/components/look/series'
+import { Group, TabPage } from '@/components/look/TabPage'
+import { ChartTile, pct, stateOf } from '@/components/look/tiles'
+import { useSpan } from '@/components/look/useSpan'
 import { useEconomicData } from '@/hooks/useEconomicData'
-import { FREDTimeSeriesChart } from '@/components/charts/FREDTimeSeriesChart'
-import { FREDBarChart } from '@/components/charts/FREDBarChart'
-import { MetricHeatmapStrip, type MetricItem } from '@/components/widgets/MetricHeatmapStrip'
+import { signed } from '@/lib/format'
 
-// ── shared chart styles ────────────────────────────────────────────────────
+const FRED = 'https://fred.stlouisfed.org/series/'
+const one = (v: number) => `${v.toFixed(1)}%`
+const whole = (v: number) => Math.round(v).toLocaleString('en-GB')
+const monthName = (d: string) => new Date(`${d}T00:00:00Z`).toLocaleDateString('en-GB', { month: 'long', timeZone: 'UTC' })
+/** Payrolls arrive in thousands. */
+const jobs = (v: number) => `${v < 0 ? '−' : '+'}${whole(Math.abs(v) * 1000)}`
 
-const CHART_AXIS = { fill: '#555566', fontSize: 9, fontFamily: 'monospace' } as const
-const CHART_TOOLTIP = {
-  background: '#0d0d14',
-  border: '1px solid #1a1a2e',
-  fontSize: 10,
-  fontFamily: 'monospace',
-} as const
-const CHART_GRID = '#1a1a2e'
+const quarter = (d: string) => `${['first', 'second', 'third', 'fourth'][Math.floor((Number(d.slice(5, 7)) - 1) / 3)]} quarter`
+const TEAL = '#3fcbb7'
+const ORANGE = '#ff8a5c'
 
-// ── inline chart primitives ────────────────────────────────────────────────
-
-interface AreaSeriesProps {
-  title: string
-  description?: string
-  data: { date: string; value: number }[]
-  color: string
-  height?: number
-  formatY?: (v: number) => string
-  yDomain?: [number | 'auto', number | 'auto']
-  referenceY?: number
-  referenceLabel?: string
-  recessionBands?: Array<{ start: string; end: string }>
-  source?: string
-  fredUrl?: string
-  isLoading?: boolean
-  isError?: boolean
-}
-
-function AreaTimeChart({
-  title,
-  description,
-  data,
-  color,
-  height = 200,
-  formatY = (v) => v.toLocaleString(),
-  yDomain,
-  referenceY,
-  referenceLabel,
-  recessionBands,
-  source,
-  fredUrl,
-  isLoading,
-  isError,
-}: AreaSeriesProps) {
-  const body = () => {
-    if (isLoading)
-      return (
-        <div className="flex items-center justify-center text-[#555566] text-xs font-mono" style={{ height }}>
-          Loading…
-        </div>
-      )
-    if (isError || data.length === 0)
-      return (
-        <div className="flex items-center justify-center border border-dashed border-[#1a1a2e] rounded-lg" style={{ height }}>
-          <div className="text-[10px] font-mono text-[#444455]">{isError ? 'Failed to load data' : 'No data'}</div>
-        </div>
-      )
-    const allDates = data.map((p) => p.date)
-    const rev = [...allDates].reverse()
-    const preserve = new Set<string>()
-    const snappedBands = (recessionBands ?? [])
-      .map(({ start, end }) => {
-        const s = allDates.find((d) => d >= start) ?? allDates[0]
-        const e = rev.find((d) => d <= end)  // no fallback: if recession ended before dataset starts, skip it
-        if (!s || !e || s > e) return null
-        preserve.add(s); preserve.add(e)
-        return { start: s, end: e }
-      })
-      .filter(Boolean) as Array<{ start: string; end: string }>
-    const step = Math.max(1, Math.floor(data.length / 200))
-    const thinned = data.filter((p, i) =>
-      i % step === 0 || i === data.length - 1 || preserve.has(p.date)
-    )
-    return (
-      <ResponsiveContainer width="100%" height={height}>
-        <AreaChart data={thinned} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
-          <XAxis dataKey="date" tick={CHART_AXIS} tickLine={false} axisLine={false}
-            tickFormatter={(d: string) => d.slice(0, 7)} interval="preserveStartEnd" />
-          <YAxis domain={yDomain ?? ['auto', 'auto']} tick={CHART_AXIS} tickLine={false}
-            axisLine={false} tickFormatter={formatY} width={48} />
-          <Tooltip formatter={(v) => [formatY(v as number), title]}
-            labelFormatter={(l) => l as string}
-            contentStyle={CHART_TOOLTIP} labelStyle={{ color: '#666' }} />
-          {snappedBands.map(({ start, end }, i) => (
-            <ReferenceArea key={i} x1={start} x2={end} fill="#888888" fillOpacity={0.08} />
-          ))}
-          {referenceY != null && (
-            <ReferenceLine y={referenceY} stroke="#444455" strokeDasharray="4 4"
-              label={{ value: referenceLabel ?? '', position: 'insideTopRight', fill: '#555566', fontSize: 9, fontFamily: 'monospace' }} />
-          )}
-          <Area type="monotone" dataKey="value" name={title} stroke={color}
-            fill={color} fillOpacity={0.12} strokeWidth={1.5} dot={false} connectNulls />
-        </AreaChart>
-      </ResponsiveContainer>
-    )
-  }
-  return (
-    <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-xl p-5 space-y-3">
-      <div>
-        <div className="flex items-center gap-1.5">
-          <div className="text-xs font-bold text-[#e0e0e0] font-mono">{title}</div>
-          {fredUrl && (
-            <a href={fredUrl} target="_blank" rel="noopener noreferrer" className="text-[#333344] hover:text-[#5555aa] transition-colors" title="View on FRED">
-              <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-              </svg>
-            </a>
-          )}
-        </div>
-        {description && <div className="text-[10px] text-[#555566] font-mono">{description}</div>}
-      </div>
-      {body()}
-      {source && <div className="text-[9px] font-mono text-[#333344]">Source: {source}</div>}
-    </div>
-  )
-}
-
-// Yield curve chart with red shading below zero
-interface YieldCurveProps {
-  data10y2y: { date: string; value: number }[]
-  data10y3m: { date: string; value: number }[]
-  recessionBands?: Array<{ start: string; end: string }>
-  isLoading?: boolean
-  isError?: boolean
-}
-
-function YieldCurveChart({ data10y2y, data10y3m, recessionBands, isLoading, isError }: YieldCurveProps) {
-  const fredUrl = 'https://fred.stlouisfed.org/series/T10Y2Y'
-  const height = 220
-
-  const body = () => {
-    if (isLoading)
-      return (
-        <div className="flex items-center justify-center text-[#555566] text-xs font-mono" style={{ height }}>
-          Loading…
-        </div>
-      )
-    if (isError || (data10y2y.length === 0 && data10y3m.length === 0))
-      return (
-        <div className="flex items-center justify-center border border-dashed border-[#1a1a2e] rounded-lg" style={{ height }}>
-          <div className="text-[10px] font-mono text-[#444455]">{isError ? 'Failed to load data' : 'No data'}</div>
-        </div>
-      )
-
-    // Merge by date
-    const dateSet = new Set([...data10y2y.map((p) => p.date), ...data10y3m.map((p) => p.date)])
-    const map2y  = new Map(data10y2y.map((p) => [p.date, p.value]))
-    const map3m  = new Map(data10y3m.map((p) => [p.date, p.value]))
-    const sorted = Array.from(dateSet).sort()
-    // Snap band boundaries to full date list, preserve them during thinning
-    const revSorted = [...sorted].reverse()
-    const ycPreserve = new Set<string>()
-    const snappedBands = (recessionBands ?? [])
-      .map(({ start, end }) => {
-        const s = sorted.find((d) => d >= start) ?? sorted[0]
-        const e = revSorted.find((d) => d <= end)  // no fallback: if recession ended before dataset starts, skip it
-        if (!s || !e || s > e) return null
-        ycPreserve.add(s); ycPreserve.add(e)
-        return { start: s, end: e }
-      })
-      .filter(Boolean) as Array<{ start: string; end: string }>
-    const step   = Math.max(1, Math.floor(sorted.length / 300))
-    const mergedDates = sorted.filter((d, i) =>
-      i % step === 0 || i === sorted.length - 1 || ycPreserve.has(d)
-    )
-    const merged = mergedDates.map((date) => ({
-      date,
-      '10Y-2Y': map2y.get(date),
-      '10Y-3M': map3m.get(date),
-    }))
-
-    return (
-      <ResponsiveContainer width="100%" height={height}>
-        <ComposedChart data={merged} margin={{ top: 4, right: 4, bottom: 0, left: 0 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke={CHART_GRID} />
-          <XAxis dataKey="date" tick={CHART_AXIS} tickLine={false} axisLine={false}
-            tickFormatter={(d: string) => d.slice(0, 7)} interval="preserveStartEnd" />
-          <YAxis tick={CHART_AXIS} tickLine={false} axisLine={false}
-            tickFormatter={(v) => `${v}%`} width={40} />
-          <Tooltip
-            formatter={(v, name) => [`${(v as number).toFixed(2)}%`, name as string]}
-            labelFormatter={(l) => l as string}
-            contentStyle={CHART_TOOLTIP} labelStyle={{ color: '#666' }} />
-          <Legend wrapperStyle={{ fontSize: 9, fontFamily: 'monospace', color: '#555566' }} />
-          {snappedBands.map(({ start, end }, i) => (
-            <ReferenceArea key={i} x1={start} x2={end} fill="#888888" fillOpacity={0.08} />
-          ))}
-          {/* Red shading for inversion zone */}
-          <ReferenceArea y1={-5} y2={0} fill="#ef4444" fillOpacity={0.07} />
-          <ReferenceLine y={0} stroke="#ef4444" strokeDasharray="3 3"
-            label={{ value: '0', position: 'insideTopRight', fill: '#ef4444', fontSize: 9, fontFamily: 'monospace' }} />
-          <Line type="monotone" dataKey="10Y-2Y" stroke="#3b82f6" strokeWidth={1.5}
-            dot={false} connectNulls />
-          <Line type="monotone" dataKey="10Y-3M" stroke="#f59e0b" strokeWidth={1.5}
-            dot={false} connectNulls strokeDasharray="4 2" />
-        </ComposedChart>
-      </ResponsiveContainer>
-    )
-  }
-
-  return (
-    <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-xl p-5 space-y-3">
-      <div>
-        <div className="flex items-center gap-1.5">
-          <div className="text-xs font-bold text-[#e0e0e0] font-mono">Yield Curve Spreads</div>
-          <a href={fredUrl} target="_blank" rel="noopener noreferrer" className="text-[#333344] hover:text-[#5555aa] transition-colors" title="View on FRED">
-            <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-              <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-            </svg>
-          </a>
-        </div>
-        <div className="text-[10px] text-[#555566] font-mono">
-          10Y-2Y and 10Y-3M Treasury spreads — inversion (below zero) historically precedes recession
-        </div>
-      </div>
-      {body()}
-      <div className="text-[9px] font-mono text-[#333344]">Source: FRED (T10Y2Y, T10Y3M)</div>
-    </div>
-  )
-}
-
-// ── section header ─────────────────────────────────────────────────────────
-
-function SectionHeader({ title, description }: { title: string; description?: string }) {
-  return (
-    <div>
-      <h2 className="text-[9px] font-semibold uppercase tracking-[0.15em] text-[#444455]">
-        {title}
-      </h2>
-      {description && (
-        <p className="text-[10px] text-[#555566] font-mono mt-0.5">{description}</p>
-      )}
-    </div>
-  )
-}
-
-// ── page ───────────────────────────────────────────────────────────────────
-
-type Range = '6M' | '1Y' | '5Y' | '10Y' | '20Y' | '30Y'
-const RANGES: Range[] = ['6M', '1Y', '5Y', '10Y', '20Y', '30Y']
-const RANGE_MONTHS: Record<Range, number> = { '6M': 6, '1Y': 12, '5Y': 60, '10Y': 120, '20Y': 240, '30Y': 360 }
-
-function getCutoff(range: Range): string {
-  const d = new Date()
-  d.setMonth(d.getMonth() - RANGE_MONTHS[range])
-  return d.toISOString().slice(0, 10)
-}
-
-export default function EconomicIndicatorsPage() {
-  const { data, isLoading, isError } = useEconomicData()
-  const [range, setRange] = useState<Range>('10Y')
-
-  const cutoff = getCutoff(range)
-  const f = (arr: { date: string; value: number }[] | undefined) =>
-    (arr ?? []).filter((p) => p.date >= cutoff)
-
-  const recessionBands = (data?.recessionBands ?? []).filter(
-    (b) => b.end >= cutoff
-  )
-
-  const inf  = data?.inflation
-  const emp  = data?.employment
-  const out  = data?.output
+export default function EconomicPage() {
+  const query = useEconomicData()
+  const { data } = query
+  const { start, cut, over, control } = useSpan('economic', ['6M', '1Y', '5Y', '10Y', '20Y', '30Y'], '10Y')
+  const state = stateOf(query)
+  const inf = data?.inflation
+  const emp = data?.employment
+  const out = data?.output
   const lead = data?.leading
-  const pmi  = data?.pmi
+  const shared = { state, bands: data?.recessionBands ?? [], bandLabel: 'Recession', className: 'sm:col-span-2' }
 
-  // ── Inflation stat cards ────────────────────────────────────────────────
-  const inflationMetrics: MetricItem[] = [
-    {
-      label: 'CPI YoY',
-      value: inf ? `${inf.latest.cpi.yoy}%` : '—',
-      rawValue: inf?.latest.cpi.yoy,
-      change: inf?.latest.cpi.mom,
-      colorScheme: 'red-green',
-      thresholds: { low: 2.5, high: 4.0 },
-      sub: `MoM ${inf ? (inf.latest.cpi.mom >= 0 ? '+' : '') + inf.latest.cpi.mom + '%' : '—'}`,
-    },
-    {
-      label: 'Core CPI YoY',
-      value: inf ? `${inf.latest.coreCpi.yoy}%` : '—',
-      rawValue: inf?.latest.coreCpi.yoy,
-      change: inf?.latest.coreCpi.mom,
-      colorScheme: 'red-green',
-      thresholds: { low: 2.5, high: 4.0 },
-      sub: `MoM ${inf ? (inf.latest.coreCpi.mom >= 0 ? '+' : '') + inf.latest.coreCpi.mom + '%' : '—'}`,
-    },
-    {
-      label: 'Core PCE YoY',
-      value: inf ? `${inf.latest.corePce.yoy}%` : '—',
-      rawValue: inf?.latest.corePce.yoy,
-      change: inf?.latest.corePce.mom,
-      colorScheme: 'red-green',
-      thresholds: { low: 2.0, high: 3.5 },
-      sub: 'Fed target: 2%',
-    },
-    {
-      label: 'PPI YoY',
-      value: inf ? `${inf.latest.ppi.yoy}%` : '—',
-      rawValue: inf?.latest.ppi.yoy,
-      change: inf?.latest.ppi.mom,
-      colorScheme: 'red-green',
-      thresholds: { low: 2.0, high: 5.0 },
-      sub: 'Producer prices',
-    },
-  ]
+  const g = data?.gauges
+  const now = {
+    conditions: latest(g?.conditions),
+    adjusted: latest(g?.conditionsAdjusted),
+    stress: latest(g?.stress),
+    odds: latest(g?.recessionOdds),
+    sahm: latest(g?.sahm),
+    recession: latest(g?.recessionNow),
+    activity: latest(g?.activity3m),
+    gdp: latest(g?.gdp),
+    gdpNow: latest(g?.gdpNow),
+    weekly: latest(g?.weekly),
+  }
+  // Where this week's conditions rank among every week since 1971
+  const rank = useMemo(() => {
+    const all = g?.conditions ?? []
+    const today = latest(all)?.value ?? 0
+    return Math.round((all.filter((p) => (today < 0 ? p.value > today : p.value < today)).length / (all.length || 1)) * 100)
+  }, [g])
+  const eased = moveOver(g?.conditions, 91)
+  const steady = g?.longRunGrowth ?? 2
 
-  // ── Employment stat cards ───────────────────────────────────────────────
-  const employmentMetrics: MetricItem[] = [
-    {
-      label: 'Unemployment',
-      value: emp ? `${emp.latest.unemployment.value}%` : '—',
-      rawValue: emp?.latest.unemployment.value,
-      change: emp?.latest.unemployment.change,
-      colorScheme: 'red-green',
-      thresholds: { low: 4.0, high: 5.5 },
-      sub: emp ? emp.latest.unemployment.date.slice(0, 7) : '',
-    },
-    {
-      label: 'NFP MoM',
-      value: emp ? `${emp.latest.nfp.value >= 0 ? '+' : ''}${emp.latest.nfp.value.toLocaleString()}K` : '—',
-      rawValue: emp?.latest.nfp.value,
-      change: emp?.latest.nfp.value,
-      colorScheme: 'green-red',
-      thresholds: { low: 0, high: 150 },
-      sub: emp ? emp.latest.nfp.date.slice(0, 7) : '',
-    },
-    {
-      label: 'Init. Claims',
-      value: emp ? `${emp.latest.claims.value.toLocaleString()}K` : '—',
-      rawValue: emp?.latest.claims.value,
-      colorScheme: 'red-green',
-      thresholds: { low: 220, high: 300 },
-      sub: emp ? `4WMA: ${emp.latest.claims.ma4.toLocaleString()}K` : '',
-    },
-    {
-      label: 'LFPR',
-      value: emp ? `${emp.latest.lfpr.value}%` : '—',
-      rawValue: emp?.latest.lfpr.value,
-      change: emp?.latest.lfpr.change,
-      colorScheme: 'green-red',
-      thresholds: { low: 62, high: 64 },
-      sub: 'Labor force participation',
-    },
-  ]
-
-  // ── Output & Sentiment stat cards ───────────────────────────────────────
-  const outputMetrics: MetricItem[] = [
-    {
-      label: 'Mfg Confidence',
-      value: out ? `${out.latest.ism.value}` : '—',
-      rawValue: out?.latest.ism.value,
-      change: out?.latest.ism.change,
-      colorScheme: 'green-red',
-      thresholds: { low: 0, high: 5 },
-      sub: out ? (out.latest.ism.value >= 0 ? 'Expanding' : 'Contracting') : '',
-    },
-    {
-      label: 'Ind. Prod YoY',
-      value: out ? `${out.latest.industrialProd.yoy >= 0 ? '+' : ''}${out.latest.industrialProd.yoy}%` : '—',
-      rawValue: out?.latest.industrialProd.yoy,
-      change: out?.latest.industrialProd.yoy,
-      colorScheme: 'green-red',
-      thresholds: { low: 0, high: 3 },
-      sub: out ? out.latest.industrialProd.date.slice(0, 7) : '',
-    },
-    {
-      label: 'Michigan Sent.',
-      value: out ? `${out.latest.michigan.value}` : '—',
-      rawValue: out?.latest.michigan.value,
-      change: out?.latest.michigan.change,
-      colorScheme: 'green-red',
-      thresholds: { low: 70, high: 90 },
-      sub: 'Consumer confidence',
-    },
-    {
-      label: 'Retail Sales MoM',
-      value: out ? `${out.latest.retailSales.mom >= 0 ? '+' : ''}${out.latest.retailSales.mom}%` : '—',
-      rawValue: out?.latest.retailSales.mom,
-      change: out?.latest.retailSales.mom,
-      colorScheme: 'green-red',
-      thresholds: { low: 0, high: 0.5 },
-      sub: out ? out.latest.retailSales.date.slice(0, 7) : '',
-    },
-  ]
-
-  // ── Leading Indicators stat cards ───────────────────────────────────────
-  const leadingMetrics: MetricItem[] = [
-    {
-      label: '10Y-2Y Spread',
-      value: lead ? `${lead.latest.spread10y2y.value >= 0 ? '+' : ''}${lead.latest.spread10y2y.value}%` : '—',
-      rawValue: lead?.latest.spread10y2y.value,
-      colorScheme: 'green-red',
-      thresholds: { low: 0, high: 0.5 },
-      sub: lead?.latest.spread10y2y.date.slice(0, 7),
-    },
-    {
-      label: '10Y-3M Spread',
-      value: lead ? `${lead.latest.spread10y3m.value >= 0 ? '+' : ''}${lead.latest.spread10y3m.value}%` : '—',
-      rawValue: lead?.latest.spread10y3m.value,
-      colorScheme: 'green-red',
-      thresholds: { low: 0, high: 0.5 },
-      sub: lead?.latest.spread10y3m.date.slice(0, 7),
-    },
-    {
-      label: 'CFNAI',
-      value: lead ? `${lead.latest.cfnai.value >= 0 ? '+' : ''}${lead.latest.cfnai.value}` : '—',
-      rawValue: lead?.latest.cfnai.value,
-      change: lead?.latest.cfnai.value,
-      colorScheme: 'green-red',
-      thresholds: { low: -0.7, high: 0 },
-      sub: lead ? (lead.latest.cfnai.value > 0 ? 'Above-trend growth' : 'Below-trend growth') : '',
-    },
-  ]
-
-  // ── PMI / Business Activity stat cards ──────────────────────────────────
-  const pmiMetrics: MetricItem[] = [
-    {
-      label: 'US Mfg Confidence',
-      value: pmi ? `${pmi.latest.usMfg.value}` : '—',
-      rawValue: pmi?.latest.usMfg.value,
-      change: pmi?.latest.usMfg.change,
-      colorScheme: 'green-red',
-      thresholds: { low: 0, high: 3 },
-      sub: pmi ? (pmi.latest.usMfg.value >= 0 ? 'Expanding' : 'Contracting') : '',
-    },
-  ]
+  const ridges = useMemo(() => {
+    if (!data) return null
+    const from = yearsAgo(10)
+    const year = 365
+    return [
+      ridge('inflation (CPI)', data.inflation.cpiYoY, one, year, from),
+      ridge('core PCE', data.inflation.corePceYoY, one, year, from),
+      ridge('unemployment', data.employment.unemployment, one, year, from),
+      ridge('sentiment', data.output.michiganSentiment, (v) => v.toFixed(1), year, from),
+      ridge('factory output', data.output.industrialProdYoY, (v) => pct(v), year, from),
+      ridge('participation', data.employment.lfpr, one, year, from),
+      ridge('yield curve', data.leading.yieldCurve10y2y, (v) => signed(v, 2, ' pts'), year, from),
+    ]
+  }, [data])
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-10">
-
-      {/* Page header */}
-      <div className="flex flex-col sm:flex-row sm:items-end sm:justify-between gap-3">
-        <div>
-          <h1 className="text-2xl font-bold text-[#e0e0e0]">Economic Indicators</h1>
-          <p className="text-sm text-[#666] mt-0.5">
-            Inflation, employment, output &amp; leading signals — US macro via FRED
-          </p>
-        </div>
-        <div className="flex gap-0.5 bg-[#080810] border border-[#1a1a2e] rounded-xl p-1.5 shadow-inner">
-          {RANGES.map((r) => (
-            <button
-              key={r}
-              onClick={() => setRange(r)}
-              className={`px-3 py-1.5 text-[10px] font-mono font-bold rounded-lg transition-all duration-150 ${
-                range === r
-                  ? 'bg-[#3b82f6] text-white shadow-md shadow-blue-900/40'
-                  : 'text-[#3d3d55] hover:text-[#7070a0] hover:bg-[#0f0f1a]'
-              }`}
-            >
-              {r}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* ── Inflation ──────────────────────────────────────────────────── */}
-      <section className="space-y-4">
-        <SectionHeader
-          title="Inflation"
-          description="CPI, Core CPI, Core PCE and PPI year-over-year percentage change. Fed target: 2% Core PCE."
-        />
-        <MetricHeatmapStrip metrics={inflationMetrics} />
-        <FREDTimeSeriesChart
-          title="Inflation — Year-over-Year %"
-          description="CPI, Core CPI, Core PCE, PPI — monthly YoY % change"
-          fredUrl="https://fred.stlouisfed.org/series/CPIAUCSL"
-          height={240}
-          series={[
-            { key: 'cpi',     label: 'CPI',      color: '#3b82f6', data: f(inf?.cpiYoY)     },
-            { key: 'coreCpi', label: 'Core CPI',  color: '#10b981', data: f(inf?.coreCpiYoY) },
-            { key: 'corePce', label: 'Core PCE',  color: '#f59e0b', data: f(inf?.corePceYoY) },
-            { key: 'ppi',     label: 'PPI',       color: '#8b5cf6', data: f(inf?.ppiYoY)     },
+    <TabPage
+      tab="economic"
+      title="The US economy"
+      lead={
+        inf && emp
+          ? `Inflation is ${one(inf.latest.cpi.yoy)}, against the Fed's 2% goal. Unemployment is ${one(emp.latest.unemployment.value)}, and employers ${emp.latest.nfp.value < 0 ? 'cut' : 'added'} ${whole(Math.abs(emp.latest.nfp.value) * 1000)} jobs in ${monthName(emp.latest.nfp.date)}.`
+          : 'Inflation, jobs, output and the signals that lead them.'
+      }
+      ridges={ridges}
+      years={10}
+      caption="Teal is higher than a year ago, orange lower."
+      span={control}
+      figuresNote={`Change ${over}.`}
+      figures={[
+        keyFigure('Inflation (CPI)', cut(inf?.cpiYoY), one, 'points'),
+        keyFigure('Core PCE', cut(inf?.corePceYoY), one, 'points'),
+        keyFigure('Unemployment', cut(emp?.unemployment), one, 'points'),
+        { ...keyFigure('Jobs added', cut(emp?.nfpMoM), jobs), move: null, detail: emp && `in ${monthName(emp.latest.nfp.date)}` },
+        { ...keyFigure('Retail sales', cut(out?.retailSalesMoM), (v) => pct(v)), move: null, detail: out && `in ${monthName(out.latest.retailSales.date)}` },
+        keyFigure('Sentiment', cut(out?.michiganSentiment), (v) => v.toFixed(1), 'points'),
+      ]}
+    >
+      <Group title="How healthy is the economy?" nav="Health gauges" grid="grid gap-3 sm:gap-4 lg:grid-cols-3">
+        <GaugeTile
+          tone="teal"
+          state={state}
+          question="Is it growing?"
+          measure="Growth this quarter, at a yearly pace"
+          value={now.gdpNow?.value}
+          format={(v) => pct(v)}
+          axis={(v) => pct(v, 0)}
+          dial={{ from: -4, to: 8, zones: [{ to: 0, label: 'Shrinking', color: ORANGE }, { to: steady / 2, label: 'Slow', color: '#ffc27a' }, { to: steady * 1.5, label: 'Normal', color: '#86c4ff' }, { to: 8, label: 'Fast', color: TEAL }] }}
+          detail={now.gdpNow && `Atlanta Fed estimate for the ${quarter(now.gdpNow.date)}. The Fed’s long-run pace is ${steady.toFixed(1)}%.`}
+          checks={[
+            ...(now.gdp ? [{ name: `Official, ${quarter(now.gdp.date)}`, value: pct(now.gdp.value), says: now.gdp.value < 0 ? 'Shrinking' : now.gdp.value < steady ? 'Below usual' : 'Above usual', worry: now.gdp.value < 0 }] : []),
+            ...(now.weekly ? [{ name: 'Weekly index, on a year ago', value: pct(now.weekly.value), says: now.weekly.value < 0 ? 'Shrinking' : now.weekly.value < steady ? 'Below usual' : 'Above usual', worry: now.weekly.value < 0 }] : []),
+            ...(now.activity ? [{ name: 'Activity index, 3 months', value: signed(now.activity.value, 2), says: now.activity.value < -0.7 ? 'Very weak' : Math.abs(now.activity.value) < 0.1 ? 'About usual' : now.activity.value < 0 ? 'Below usual' : 'Above usual', worry: now.activity.value < -0.7 }] : []),
           ]}
-          formatY={(v) => `${v.toFixed(1)}%`}
-          referenceLines={[{ y: 2, label: '2% target', color: '#ef4444' }]}
-          recessionBands={recessionBands}
-          source="FRED: CPIAUCSL, CPILFESL, PCEPILFE, PPIACO"
-          isLoading={isLoading}
-          isError={isError}
+          chartLabel="Growth each quarter, official and estimated"
+          lines={[{ name: 'Official', data: cut(g?.gdp), kind: 'bars', color: '#4d9f95' }, { name: 'Estimate', data: cut(g?.gdpNow), color: '#ffffff' }]}
+          bands={shared.bands}
+          clip
+          source="FRED: GDPNOW, A191RL1Q225SBEA, WEI and CFNAIMA3"
+          sourceHref={`${FRED}GDPNOW`}
         />
-      </section>
-
-      {/* ── Employment ─────────────────────────────────────────────────── */}
-      <section className="space-y-4">
-        <SectionHeader
-          title="Employment"
-          description="Labor market conditions — unemployment, payrolls, jobless claims, participation rate."
+        <GaugeTile
+          tone="violet"
+          state={state}
+          question="Is a recession coming?"
+          measure="Chance of one in 12 months, from the yield curve"
+          value={now.odds?.value}
+          format={(v) => `${v.toFixed(v < 10 ? 1 : 0)}%`}
+          axis={(v) => `${v}%`}
+          dial={{ from: 0, to: 100, zones: [{ to: 30, label: 'Low', color: TEAL }, { to: 100, label: 'Warning', color: ORANGE }] }}
+          detail={now.odds && `New York Fed model, for ${monthYear(now.odds.date)}. It has passed 30% around every recession since 1968.`}
+          checks={[
+            ...(now.sahm ? [{ name: 'Sahm rule, from unemployment', value: signed(now.sahm.value, 2), says: now.sahm.value >= 0.5 ? 'Triggered' : 'Under 0.50', worry: now.sahm.value >= 0.5 }] : []),
+            ...(now.recession ? [{ name: 'Chance it has begun', value: `${now.recession.value.toFixed(1)}%`, says: now.recession.value >= 20 ? 'Raised' : 'Low', worry: now.recession.value >= 20 }] : []),
+            ...(now.activity ? [{ name: 'Activity index, 3 months', value: signed(now.activity.value, 2), says: now.activity.value < -0.7 ? 'Under −0.70' : 'Over −0.70', worry: now.activity.value < -0.7 }] : []),
+          ]}
+          chartLabel="The chance, drawn at the month it is about"
+          lines={[{ name: 'Chance of recession', data: since(g?.recessionOdds, start), kind: 'area' }]}
+          bands={shared.bands}
+          marks={[{ y: 30, label: '30% warning line' }]}
+          zero
+          note="Not certain: it reached 71% for May 2024, and no recession came."
+          source="New York Fed model on FRED: GS10 and TB3MS, with SAHMREALTIME, RECPROUSM156N and CFNAIMA3"
+          sourceHref="https://www.newyorkfed.org/research/capital_markets/ycfaq"
         />
-        <MetricHeatmapStrip metrics={employmentMetrics} />
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <AreaTimeChart
-            title="Unemployment Rate"
-            description="Seasonally adjusted — ~4% considered natural rate"
-            data={f(emp?.unemployment)}
-            color="#3b82f6"
-            formatY={(v) => `${v}%`}
-            referenceY={4}
-            referenceLabel="4% natural"
-            recessionBands={recessionBands}
-            source="FRED: UNRATE"
-            fredUrl="https://fred.stlouisfed.org/series/UNRATE"
-            isLoading={isLoading}
-            isError={isError}
-          />
-          <FREDBarChart
-            title="Nonfarm Payrolls MoM"
-            description="Monthly change in total nonfarm employment (thousands)"
-            data={f(emp?.nfpMoM)}
-            formatY={(v) => `${v >= 0 ? '+' : ''}${v.toLocaleString()}K`}
-            referenceLines={[{ y: 0, label: '' }]}
-            recessionBands={recessionBands}
-            source="FRED: PAYEMS"
-            fredUrl="https://fred.stlouisfed.org/series/PAYEMS"
-            isLoading={isLoading}
-            isError={isError}
-          />
-          <FREDTimeSeriesChart
-            title="Initial Jobless Claims"
-            description="Weekly initial unemployment claims (thousands) + 4-week moving average"
-            fredUrl="https://fred.stlouisfed.org/series/ICSA"
-            height={200}
-            series={[
-              { key: 'claims', label: 'Claims', color: '#ef4444', data: f(emp?.initialClaims)    },
-              { key: 'ma4',    label: '4W MA',  color: '#f59e0b', data: f(emp?.initialClaimsMA4) },
-            ]}
-            formatY={(v) => `${v.toLocaleString()}K`}
-            recessionBands={recessionBands}
-            source="FRED: ICSA"
-            isLoading={isLoading}
-            isError={isError}
-          />
-          <AreaTimeChart
-            title="Labor Force Participation Rate"
-            description="Share of civilian non-institutional population in labor force"
-            data={f(emp?.lfpr)}
-            color="#10b981"
-            formatY={(v) => `${v}%`}
-            recessionBands={recessionBands}
-            source="FRED: CIVPART"
-            fredUrl="https://fred.stlouisfed.org/series/CIVPART"
-            isLoading={isLoading}
-            isError={isError}
-          />
-        </div>
-      </section>
-
-      {/* ── Output & Sentiment ─────────────────────────────────────────── */}
-      <section className="space-y-4">
-        <SectionHeader
-          title="Output & Sentiment"
-          description="Manufacturing activity, industrial production, consumer sentiment, and retail spending."
+        <GaugeTile
+          tone="ocean"
+          state={state}
+          question="Is money easy or tight?"
+          measure="Chicago Fed financial conditions, 105 measures"
+          value={now.conditions?.value}
+          format={(v) => signed(v, 2)}
+          axis={(v) => signed(v, 1)}
+          dial={{ from: -1, to: 1, zones: [{ to: 0, label: 'Easier than usual', color: TEAL }, { to: 1, label: 'Tighter than usual', color: ORANGE }] }}
+          detail={now.conditions && `${now.conditions.value < 0 ? 'Easier' : 'Tighter'} than ${rank}% of weeks since 1971. Zero is average.`}
+          checks={[
+            ...(now.adjusted ? [{ name: 'Allowing for the economy', value: signed(now.adjusted.value, 2), says: now.adjusted.value < 0 ? 'Easy' : 'Tight', worry: now.adjusted.value > 0 }] : []),
+            ...(now.stress ? [{ name: 'Market stress, St. Louis Fed', value: signed(now.stress.value, 2), says: now.stress.value > 0 ? 'Above usual' : 'Below usual', worry: now.stress.value > 0 }] : []),
+            ...(eased != null ? [{ name: 'Change over three months', value: signed(eased, 2), says: Math.abs(eased) < 0.05 ? 'Little changed' : eased < 0 ? 'Getting easier' : 'Getting tighter', worry: eased >= 0.05 }] : []),
+          ]}
+          chartLabel="Above zero, money is tighter than usual"
+          lines={[{ name: 'Conditions', data: cut(g?.conditions) }]}
+          bands={shared.bands}
+          marks={[{ y: 0, label: 'Average' }]}
+          note="Easy money tends to lift shares and Bitcoin. Tight money weighs on them."
+          source="FRED: NFCI, ANFCI and STLFSI4"
+          sourceHref={`${FRED}NFCI`}
         />
-        <MetricHeatmapStrip metrics={outputMetrics} />
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <FREDTimeSeriesChart
-            title="OECD Mfg Business Confidence"
-            description="OECD Business Tendency Survey — above 0 = positive sentiment, below 0 = negative"
-            fredUrl="https://fred.stlouisfed.org/series/BSCICP02USM460S"
-            height={200}
-            series={[
-              { key: 'ism', label: 'Mfg Confidence', color: '#3b82f6', data: f(out?.ismPmi) },
-            ]}
-            formatY={(v) => v.toFixed(1)}
-            referenceLines={[{ y: 0, label: '0 neutral', color: '#22c55e' }]}
-            recessionBands={recessionBands}
-            source="FRED: BSCICP02USM460S"
-            isLoading={isLoading}
-            isError={isError}
-          />
-          <AreaTimeChart
-            title="Industrial Production YoY"
-            description="Year-over-year % change in industrial output index"
-            data={f(out?.industrialProdYoY)}
-            color="#8b5cf6"
-            formatY={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`}
-            referenceY={0}
-            referenceLabel=""
-            recessionBands={recessionBands}
-            source="FRED: INDPRO"
-            fredUrl="https://fred.stlouisfed.org/series/INDPRO"
-            isLoading={isLoading}
-            isError={isError}
-          />
-          <FREDTimeSeriesChart
-            title="Michigan Consumer Sentiment"
-            description="University of Michigan survey — index of consumer confidence"
-            fredUrl="https://fred.stlouisfed.org/series/UMCSENT"
-            height={200}
-            series={[
-              { key: 'michigan', label: 'Michigan Sentiment', color: '#f59e0b', data: f(out?.michiganSentiment) },
-            ]}
-            formatY={(v) => v.toFixed(1)}
-            recessionBands={recessionBands}
-            source="FRED: UMCSENT"
-            isLoading={isLoading}
-            isError={isError}
-          />
-          <FREDBarChart
-            title="Retail Sales MoM"
-            description="Advance retail sales month-over-month % change"
-            data={f(out?.retailSalesMoM)}
-            formatY={(v) => `${v >= 0 ? '+' : ''}${v.toFixed(1)}%`}
-            referenceLines={[{ y: 0, label: '' }]}
-            recessionBands={recessionBands}
-            source="FRED: RSXFS"
-            fredUrl="https://fred.stlouisfed.org/series/RSXFS"
-            isLoading={isLoading}
-            isError={isError}
-          />
-        </div>
-      </section>
+      </Group>
 
-      {/* ── PMI / Business Activity ─────────────────────────────────────── */}
-      <section className="space-y-4">
-        <SectionHeader
-          title="PMI / Business Activity"
-          description={
-            'Free proxy: OECD Manufacturing Business Confidence via FRED (0-centered, above 0 = expanding). ' +
-            'ISM and S&P Global 50-threshold PMI require subscriptions — open the links below to view live charts.'
+      <Group title="Inflation">
+        <ChartTile
+          {...shared}
+          className="sm:col-span-2 xl:col-span-4"
+          tone="ember"
+          label="Consumer prices (CPI), on a year earlier"
+          value={inf && one(inf.latest.cpi.yoy)}
+          detail={inf && `${pct(inf.latest.cpi.mom)} on the month, ${monthYear(inf.latest.cpi.date)}`}
+          stats={
+            inf && [
+              { label: 'Core CPI', value: one(inf.latest.coreCpi.yoy), detail: `${pct(inf.latest.coreCpi.mom)} on the month` },
+              { label: 'Core PCE, the Fed’s measure', value: one(inf.latest.corePce.yoy), detail: `${pct(inf.latest.corePce.mom)} on the month` },
+              { label: 'Producer prices (PPI)', value: one(inf.latest.ppi.yoy), detail: `${pct(inf.latest.ppi.mom)} on the month` },
+            ]
           }
-        />
-        <MetricHeatmapStrip metrics={pmiMetrics} />
-        <FREDTimeSeriesChart
-          title="US Manufacturing Business Confidence (OECD)"
-          description="OECD Business Tendency Survey — 0-centered scale. Above 0 = expanding, below 0 = contracting. Free proxy for ISM Manufacturing PMI."
-          fredUrl="https://fred.stlouisfed.org/series/BSCICP02USM460S"
-          height={220}
-          series={[
-            { key: 'mfg', label: 'US Mfg Confidence', color: '#3b82f6', data: f(pmi?.usManufacturing) },
+          lines={[
+            { name: 'CPI', data: cut(inf?.cpiYoY), bold: true },
+            { name: 'Core CPI', data: cut(inf?.coreCpiYoY) },
+            { name: 'Core PCE', data: cut(inf?.corePceYoY) },
+            { name: 'PPI', data: cut(inf?.ppiYoY) },
           ]}
-          formatY={(v) => v.toFixed(1)}
-          referenceLines={[{ y: 0, label: '0 neutral', color: '#555566' }]}
-          recessionBands={recessionBands}
-          source="FRED: BSCICP02USM460S (OECD Business Tendency Survey)"
-          isLoading={isLoading}
-          isError={isError}
+          height={270}
+          format={one}
+          axis={(v) => `${v}%`}
+          marks={[{ y: 2, label: 'Fed’s 2% goal' }]}
+          source="FRED: CPIAUCSL, CPILFESL, PCEPILFE and PPIFIS (final demand, from November 2010)"
+          sourceHref={`${FRED}CPIAUCSL`}
         />
-        {/* ── External PMI links ── */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          {[
-            {
-              label: 'US Business Confidence',
-              provider: 'Trading Economics',
-              description: 'US Manufacturing PMI — 50-threshold benchmark. Above 50 = expanding, below 50 = contracting.',
-              sector: 'Manufacturing',
-              color: '#3b82f6',
-              href: 'https://tradingeconomics.com/united-states/business-confidence',
-            },
-            {
-              label: 'US Non-Manufacturing PMI',
-              provider: 'Trading Economics',
-              description: 'ISM Services / Non-Manufacturing PMI. Covers the services sector of the US economy.',
-              sector: 'Services',
-              color: '#22c55e',
-              href: 'https://tradingeconomics.com/united-states/non-manufacturing-pmi',
-            },
-          ].map((link) => (
-            <a
-              key={link.label}
-              href={link.href}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="bg-[#0d0d14] border border-[#1a1a2e] rounded-xl p-4 space-y-2 hover:border-[#333355] transition-colors group"
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="text-[10px] font-mono font-bold" style={{ color: link.color }}>
-                  {link.sector}
-                </div>
-                <svg className="w-3 h-3 text-[#333344] group-hover:text-[#555566] shrink-0 mt-0.5 transition-colors" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                  <path strokeLinecap="round" strokeLinejoin="round" d="M10 6H6a2 2 0 00-2 2v10a2 2 0 002 2h10a2 2 0 002-2v-4M14 4h6m0 0v6m0-6L10 14" />
-                </svg>
-              </div>
-              <div className="text-xs font-mono font-bold text-[#e0e0e0]">{link.label}</div>
-              <div className="text-[9px] font-mono text-[#444455]">{link.provider}</div>
-              <div className="text-[9px] font-mono text-[#555566] leading-relaxed">{link.description}</div>
-            </a>
-          ))}
-        </div>
-      </section>
+      </Group>
 
-      {/* ── Leading Indicators ─────────────────────────────────────────── */}
-      <section className="space-y-4">
-        <SectionHeader
-          title="Leading Indicators"
-          description="Forward-looking signals — yield curve inversions and Chicago Fed broad activity index."
+      <Group title="Jobs">
+        <ChartTile
+          {...shared}
+          tone="violet"
+          label="Unemployment rate"
+          value={emp && one(emp.latest.unemployment.value)}
+          detail={emp && `${signed(emp.latest.unemployment.change, 1, ' points')} on the month, ${monthYear(emp.latest.unemployment.date)}`}
+          lines={[{ name: 'Unemployment', data: cut(emp?.unemployment), kind: 'area' }]}
+          format={one}
+          axis={(v) => `${v}%`}
+          marks={[{ y: 4, label: 'About 4% counts as full employment' }]}
+          source="FRED: UNRATE, seasonally adjusted"
+          sourceHref={`${FRED}UNRATE`}
         />
-        <MetricHeatmapStrip metrics={leadingMetrics} />
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <YieldCurveChart
-            data10y2y={f(lead?.yieldCurve10y2y)}
-            data10y3m={f(lead?.yieldCurve10y3m)}
-            recessionBands={recessionBands}
-            isLoading={isLoading}
-            isError={isError}
-          />
-          <FREDBarChart
-            title="Chicago Fed National Activity Index (CFNAI)"
-            description="Above 0 = above-trend growth. Below −0.7 over 3 months signals possible recession."
-            data={f(lead?.cfnai)}
-            height={220}
-            formatY={(v) => v.toFixed(2)}
-            referenceLines={[
-              { y: 0,    label: '0',    color: '#555566' },
-              { y: -0.7, label: '−0.7', color: '#ef4444' },
-            ]}
-            positiveColor="#22c55e"
-            negativeColor="#ef4444"
-            recessionBands={recessionBands}
-            source="FRED: CFNAI"
-            fredUrl="https://fred.stlouisfed.org/series/CFNAI"
-            isLoading={isLoading}
-            isError={isError}
-          />
-        </div>
-      </section>
+        <ChartTile
+          {...shared}
+          tone="navy"
+          label="Jobs added each month"
+          value={emp && jobs(emp.latest.nfp.value)}
+          detail={emp && `Nonfarm payrolls, ${monthYear(emp.latest.nfp.date)}`}
+          lines={[{ name: 'Payrolls', data: cut(emp?.nfpMoM), kind: 'bars' }]}
+          format={jobs}
+          axis={(v) => (v ? `${v < 0 ? '−' : ''}${Math.abs(v) >= 1000 ? `${Math.abs(v) / 1000}m` : `${Math.abs(v)}k`}` : '0')}
+          clip
+          source="FRED: PAYEMS"
+          sourceHref={`${FRED}PAYEMS`}
+        />
+        <ChartTile
+          {...shared}
+          tone="rose"
+          label="New jobless claims each week"
+          value={emp && whole(emp.latest.claims.value)}
+          detail={emp && `Four-week average ${whole(emp.latest.claims.ma4)}, week of ${shortDate(emp.latest.claims.date)}`}
+          lines={[
+            { name: 'Weekly', data: cut(emp?.initialClaims), color: '#f07ba8' },
+            { name: 'Four-week average', data: cut(emp?.initialClaimsMA4), color: '#ffffff' },
+          ]}
+          format={whole}
+          axis={(v) => (v >= 1e6 ? `${v / 1e6}m` : v ? `${v / 1000}k` : '0')}
+          clip
+          source="FRED: ICSA"
+          sourceHref={`${FRED}ICSA`}
+        />
+        <ChartTile
+          {...shared}
+          tone="teal"
+          label="People working or looking for work"
+          value={emp && one(emp.latest.lfpr.value)}
+          detail={emp && `Participation rate, ${signed(emp.latest.lfpr.change, 1, ' points')} on the month, ${monthYear(emp.latest.lfpr.date)}`}
+          lines={[{ name: 'Participation', data: cut(emp?.lfpr), kind: 'area' }]}
+          format={one}
+          source="FRED: CIVPART, share of the civilian population"
+          sourceHref={`${FRED}CIVPART`}
+        />
+      </Group>
 
-    </div>
+      <Group title="Output and confidence" nav="Output">
+        <ChartTile
+          {...shared}
+          tone="ocean"
+          label="Factory confidence"
+          value={out && signed(out.latest.ism.value, 1)}
+          detail={out && `${out.latest.ism.value >= 0 ? 'Above zero, so growing' : 'Below zero, so shrinking'}. ${signed(out.latest.ism.change, 1)} on the month, ${monthYear(out.latest.ism.date)}`}
+          lines={[{ name: 'Confidence', data: cut(out?.ismPmi), kind: 'area' }]}
+          format={(v) => signed(v, 1)}
+          axis={(v) => signed(v, 0)}
+          marks={[{ y: 0, label: 'Neutral' }]}
+          note={
+            <>
+              A free stand-in for the business surveys (PMIs), whose own figures need a subscription. See the live{' '}
+              <a href="https://tradingeconomics.com/united-states/business-confidence" target="_blank" rel="noopener noreferrer" className="text-white underline underline-offset-2">manufacturing</a>
+              {' '}and{' '}
+              <a href="https://tradingeconomics.com/united-states/non-manufacturing-pmi" target="_blank" rel="noopener noreferrer" className="text-white underline underline-offset-2">services</a>
+              {' '}surveys on Trading Economics, where above 50 means growing.
+            </>
+          }
+          source="FRED: BSCICP02USM460S, OECD business tendency survey"
+          sourceHref={`${FRED}BSCICP02USM460S`}
+        />
+        <ChartTile
+          {...shared}
+          tone="plum"
+          label="Industrial production, on a year earlier"
+          value={out && pct(out.latest.industrialProd.yoy)}
+          detail={out && monthYear(out.latest.industrialProd.date)}
+          lines={[{ name: 'Production', data: cut(out?.industrialProdYoY), kind: 'area' }]}
+          format={(v) => pct(v)}
+          axis={(v) => pct(v, v % 1 ? 1 : 0)}
+          clip
+          source="FRED: INDPRO"
+          sourceHref={`${FRED}INDPRO`}
+        />
+        <ChartTile
+          {...shared}
+          tone="gold"
+          label="Consumer sentiment"
+          value={out && out.latest.michigan.value.toFixed(1)}
+          detail={out && `University of Michigan, ${signed(out.latest.michigan.change, 1)} on the month, ${monthYear(out.latest.michigan.date)}`}
+          lines={[{ name: 'Sentiment', data: cut(out?.michiganSentiment), kind: 'area' }]}
+          format={(v) => v.toFixed(1)}
+          axis={(v) => String(v)}
+          source="FRED: UMCSENT"
+          sourceHref={`${FRED}UMCSENT`}
+        />
+        <ChartTile
+          {...shared}
+          tone="steel"
+          label="Retail sales, on the month"
+          value={out && pct(out.latest.retailSales.mom)}
+          detail={out && monthYear(out.latest.retailSales.date)}
+          lines={[{ name: 'Retail sales', data: cut(out?.retailSalesMoM), kind: 'bars' }]}
+          format={(v) => pct(v)}
+          axis={(v) => pct(v, v % 1 ? 1 : 0)}
+          clip
+          source="FRED: RSXFS, advance estimate"
+          sourceHref={`${FRED}RSXFS`}
+        />
+      </Group>
+
+      <Group title="Early signals">
+        <ChartTile
+          {...shared}
+          tone="ember"
+          label="Yield curve: 10-year less 2-year"
+          value={lead && signed(latest(lead.yieldCurve10y2y)?.value ?? 0, 2, ' pts')}
+          detail={lead && `${lead.latest.spread10y2y.value < 0 ? 'Inverted' : 'Not inverted'}, ${shortDate(lead.latest.spread10y2y.date)}`}
+          stats={lead && [{ label: '10-year less 3-month', value: signed(latest(lead.yieldCurve10y3m)?.value ?? 0, 2, ' pts'), detail: lead.latest.spread10y3m.value < 0 ? 'Inverted' : 'Not inverted' }]}
+          lines={[
+            { name: 'Less 2-year', data: cut(lead?.yieldCurve10y2y) },
+            { name: 'Less 3-month', data: cut(lead?.yieldCurve10y3m) },
+          ]}
+          height={200}
+          format={(v) => signed(v, 2)}
+          axis={(v) => signed(v, 1)}
+          zones={[{ from: -99, to: 0, label: 'Inverted', color: '#ff8a5c' }]}
+          note="The curve has usually inverted a year or more before past US recessions."
+          source="FRED: T10Y2Y and T10Y3M"
+          sourceHref={`${FRED}T10Y2Y`}
+        />
+        <ChartTile
+          {...shared}
+          tone="violet"
+          label="Chicago Fed activity index"
+          value={lead && signed(latest(lead.cfnai)?.value ?? 0, 2)}
+          detail={lead && `${lead.latest.cfnai.value > 0 ? 'Growing faster than its trend' : 'Growing slower than its trend'}, ${monthYear(lead.latest.cfnai.date)}`}
+          lines={[{ name: 'Activity', data: cut(lead?.cfnai), kind: 'bars' }]}
+          height={200}
+          format={(v) => signed(v, 2)}
+          axis={(v) => signed(v, 1)}
+          clip
+          marks={[{ y: -0.7, label: 'Recession risk' }]}
+          note="Combines 85 monthly indicators. Zero is the economy's usual pace, and three months below −0.7 has signalled recession."
+          source="FRED: CFNAI"
+          sourceHref={`${FRED}CFNAI`}
+        />
+      </Group>
+    </TabPage>
   )
 }

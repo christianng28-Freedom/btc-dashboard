@@ -1,965 +1,239 @@
 'use client'
-
-import { useState } from 'react'
-import {
-  AreaChart,
-  Area,
-  LineChart,
-  Line,
-  BarChart,
-  Bar,
-  ComposedChart,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ReferenceLine,
-  ReferenceArea,
-  ResponsiveContainer,
-  CartesianGrid,
-  Legend,
-} from 'recharts'
+import { useMemo } from 'react'
+import { monthYear, shortDate } from '@/components/home/ui'
+import { keyFigure } from '@/components/look/KeyFigures'
+import { daysBefore, latest, ridge, yearsAgo } from '@/components/look/series'
+import { Group, TabPage } from '@/components/look/TabPage'
+import { ChartTile, pct, stateOf } from '@/components/look/tiles'
+import type { Point } from '@/components/look/TimeChart'
+import { useSpan } from '@/components/look/useSpan'
 import { useLiquidityData } from '@/hooks/useLiquidityData'
-import { MetricHeatmapStrip, type MetricItem } from '@/components/widgets/MetricHeatmapStrip'
-import type { DataPoint, NetLiqPoint } from '@/app/api/global/liquidity/route'
 
-// ── shared chart config ────────────────────────────────────────────────────
-
-const AXIS        = { fill: '#555566', fontSize: 9, fontFamily: 'monospace' } as const
-const TOOLTIP_CSS = {
-  background: '#0d0d14',
-  border:     '1px solid #1a1a2e',
-  fontSize:   10,
-  fontFamily: 'monospace',
-} as const
-const GRID = '#1a1a2e'
-
-// ── helpers ────────────────────────────────────────────────────────────────
-
-function thin<T>(arr: T[], max = 200): T[] {
-  const step = Math.max(1, Math.floor(arr.length / max))
-  return arr.filter((_, i) => i % step === 0 || i === arr.length - 1)
+/** Every series here is in billions of dollars. */
+const usd = (v: number) => {
+  const size = Math.abs(v)
+  return `${v < 0 ? '−' : ''}$${size >= 1000 ? `${(size / 1000).toFixed(2)}tn` : `${size.toFixed(size < 10 ? 1 : 0)}bn`}`
 }
+const short = (v: number) => (Math.abs(v) >= 1000 ? `$${+(v / 1000).toFixed(1)}tn` : v ? `$${Math.round(v)}bn` : '$0')
+const btc = (v: number) => `$${Math.round(v).toLocaleString('en-GB')}`
+const btcShort = (v: number) => (v >= 1000 ? `$${v / 1000}k` : `$${v}`)
+const change = (now?: Point, then?: Point) => (now && then?.value ? ((now.value - then.value) / Math.abs(then.value)) * 100 : null)
 
-function fmtB(v: number): string {
-  if (v >= 1000) return `$${(v / 1000).toFixed(2)}T`
-  if (v >= 1)    return `$${v.toFixed(0)}B`
-  return `$${v.toFixed(2)}B`
+/** A weekly figure's latest move and its date. */
+const weekly = (series?: Point[]) => {
+  const [now, moved] = [latest(series), change(latest(series), daysBefore(series, 7))]
+  return now && `${moved == null ? '' : `${pct(moved, 2)} on the week, `}${shortDate(now.date)}`
 }
-
-function fmtBShort(v: number): string {
-  if (v >= 1000) return `${(v / 1000).toFixed(1)}T`
-  return `${v.toFixed(0)}B`
-}
-
-function fmtPct(v: number): string {
-  return `${v >= 0 ? '+' : ''}${v.toFixed(2)}%`
-}
-
-// ── SectionTitle ───────────────────────────────────────────────────────────
-
-function SectionTitle({ title, subtitle }: { title: string; subtitle?: string }) {
-  return (
-    <div className="mb-4">
-      <h2 className="text-sm font-bold font-mono text-[#e0e0e0] uppercase tracking-wider">{title}</h2>
-      {subtitle && <p className="text-[10px] font-mono text-[#555566] mt-0.5">{subtitle}</p>}
-    </div>
-  )
-}
-
-// ── LoadingChart / NoDataChart ─────────────────────────────────────────────
-
-function LoadingChart({ height = 220 }: { height?: number }) {
-  return (
-    <div
-      className="flex items-center justify-center bg-[#0d0d14] border border-[#1a1a2e] rounded-xl animate-pulse"
-      style={{ height }}
-    >
-      <span className="text-[10px] font-mono text-[#444455]">Loading…</span>
-    </div>
-  )
-}
-
-function NoDataChart({ height = 220, label = 'No data' }: { height?: number; label?: string }) {
-  return (
-    <div
-      className="flex items-center justify-center bg-[#0d0d14] border border-dashed border-[#1a1a2e] rounded-xl"
-      style={{ height }}
-    >
-      <span className="text-[10px] font-mono text-[#444455]">{label}</span>
-    </div>
-  )
-}
-
-// ── NetLiquidityChart ──────────────────────────────────────────────────────
-
-function NetLiquidityChart({
-  history,
-  btcHistory,
-  isLoading,
-  isError,
-}: {
-  history:    NetLiqPoint[]
-  btcHistory: DataPoint[]
-  isLoading:  boolean
-  isError:    boolean
-}) {
-  if (isLoading) return <LoadingChart height={280} />
-  if (isError || history.length === 0) return <NoDataChart height={280} label="Failed to load" />
-
-  // FRED weekly dates are Wednesdays; Binance weekly klines are Mondays.
-  // Use nearest-date lookup (≤7 days) instead of exact match.
-  const sortedBtc = [...btcHistory].sort((a, b) => a.date.localeCompare(b.date))
-  function nearestBtc(date: string): number | null {
-    for (let i = sortedBtc.length - 1; i >= 0; i--) {
-      if (sortedBtc[i].date <= date) {
-        const diff = (new Date(date).getTime() - new Date(sortedBtc[i].date).getTime()) / 86_400_000
-        return diff <= 7 ? sortedBtc[i].value : null
-      }
-    }
-    return null
-  }
-
-  // Merge net liquidity (weekly) with BTC price
-  const merged = thin(
-    history.map((p) => ({
-      date:       p.date,
-      fedBalance: p.fedBalance,
-      tga:        p.tga,
-      rrp:        p.rrp,
-      net:        p.net,
-      btc:        nearestBtc(p.date),
-    })).filter((p) => p.btc !== null),
-    300,
-  )
-
-  return (
-    <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-xl p-5 space-y-3">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <div className="text-xs font-bold text-[#e0e0e0] font-mono">US Net Liquidity vs BTC Price</div>
-          <div className="text-[10px] text-[#555566] font-mono">
-            Net Liquidity = Fed Balance Sheet − TGA − RRP · Dual-axis overlay
-          </div>
-        </div>
-        <div className="flex gap-4 text-[9px] font-mono flex-shrink-0">
-          <span><span className="text-[#60a5fa]">━</span> Net Liquidity</span>
-          <span><span className="text-[#f59e0b]">━</span> BTC Price</span>
-        </div>
-      </div>
-
-      <ResponsiveContainer width="100%" height={260}>
-        <ComposedChart data={merged} margin={{ top: 4, right: 48, bottom: 0, left: 4 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
-          <XAxis
-            dataKey="date"
-            tick={AXIS}
-            tickLine={false}
-            axisLine={false}
-            tickFormatter={(d: string) => d.slice(0, 7)}
-            interval="preserveStartEnd"
-          />
-          <YAxis
-            yAxisId="left"
-            tick={AXIS}
-            tickLine={false}
-            axisLine={false}
-            tickFormatter={(v: number) => fmtBShort(v)}
-            width={46}
-          />
-          <YAxis
-            yAxisId="right"
-            orientation="right"
-            tick={AXIS}
-            tickLine={false}
-            axisLine={false}
-            tickFormatter={(v: number) => `$${(v / 1000).toFixed(0)}K`}
-            width={46}
-          />
-          <Tooltip
-            labelStyle={{ color: '#666' }}
-            contentStyle={TOOLTIP_CSS}
-            formatter={(value: unknown, name: string | number | undefined) => {
-              const v = value as number
-              if (name === 'net')  return [fmtB(v), 'Net Liquidity']
-              if (name === 'btc')  return [`$${v.toLocaleString('en-US', { maximumFractionDigits: 0 })}`, 'BTC Price']
-              return [v, name]
-            }}
-          />
-          {/* QE4 phase */}
-          <ReferenceArea yAxisId="left" x1="2020-03-01" x2="2022-04-30" fill="#22c55e" fillOpacity={0.04} />
-          {/* QT2 phase */}
-          <ReferenceArea yAxisId="left" x1="2022-06-01" x2="2099-01-01" fill="#ef4444" fillOpacity={0.03} />
-          <ReferenceLine yAxisId="left" x="2022-06-01" stroke="#ef4444" strokeDasharray="3 3" strokeOpacity={0.4} label={{ value: 'QT', position: 'top', fill: '#ef4444', fontSize: 8, fontFamily: 'monospace' }} />
-          <ReferenceLine yAxisId="left" x="2020-03-15" stroke="#22c55e" strokeDasharray="3 3" strokeOpacity={0.4} label={{ value: 'QE', position: 'top', fill: '#22c55e', fontSize: 8, fontFamily: 'monospace' }} />
-          <Area
-            yAxisId="left"
-            type="monotone"
-            dataKey="net"
-            stroke="#60a5fa"
-            fill="#60a5fa"
-            fillOpacity={0.12}
-            strokeWidth={2}
-            dot={false}
-            connectNulls
-          />
-          <Line
-            yAxisId="right"
-            type="monotone"
-            dataKey="btc"
-            stroke="#f59e0b"
-            strokeWidth={1.5}
-            dot={false}
-            connectNulls
-          />
-        </ComposedChart>
-      </ResponsiveContainer>
-
-      <div className="text-[9px] font-mono text-[#333344]">
-        Source: FRED (WALCL, WTREGEN, RRPONTSYD) · Yahoo Finance (BTC-USD weekly)
-      </div>
-    </div>
-  )
-}
-
-// ── NetLiquidityComponents ────────────────────────────────────────────────
-
-function NetLiquidityComponents({
-  history,
-  isLoading,
-  isError,
-}: {
-  history:   NetLiqPoint[]
-  isLoading: boolean
-  isError:   boolean
-}) {
-  if (isLoading) return <LoadingChart height={180} />
-  if (isError || history.length === 0) return <NoDataChart height={180} />
-
-  const thinned = thin(history, 200)
-
-  return (
-    <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-xl p-5 space-y-3">
-      <div>
-        <div className="text-xs font-bold text-[#e0e0e0] font-mono">Net Liquidity Components</div>
-        <div className="text-[10px] text-[#555566] font-mono">Fed Balance Sheet, TGA &amp; RRP — weekly $B</div>
-      </div>
-
-      <ResponsiveContainer width="100%" height={160}>
-        <LineChart data={thinned} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
-          <XAxis
-            dataKey="date"
-            tick={AXIS}
-            tickLine={false}
-            axisLine={false}
-            tickFormatter={(d: string) => d.slice(0, 7)}
-            interval="preserveStartEnd"
-          />
-          <YAxis
-            tick={AXIS}
-            tickLine={false}
-            axisLine={false}
-            tickFormatter={(v: number) => fmtBShort(v)}
-            width={46}
-          />
-          <Tooltip
-            labelStyle={{ color: '#666' }}
-            contentStyle={TOOLTIP_CSS}
-            formatter={(value: unknown, name: string | number | undefined) => {
-              const v = value as number
-              const labels: Record<string, string> = { fedBalance: 'Fed BS', tga: 'TGA', rrp: 'RRP' }
-              const key = String(name ?? '')
-              return [fmtB(v), labels[key] ?? key]
-            }}
-          />
-          <Legend
-            wrapperStyle={{ fontSize: 9, fontFamily: 'monospace', color: '#555566', paddingTop: 4 }}
-            formatter={(value: string) => {
-              const m: Record<string, string> = { fedBalance: 'Fed BS', tga: 'TGA', rrp: 'RRP' }
-              return m[value] ?? value
-            }}
-          />
-          <Line type="monotone" dataKey="fedBalance" stroke="#60a5fa" strokeWidth={1.5} dot={false} connectNulls />
-          <Line type="monotone" dataKey="tga"        stroke="#f87171" strokeWidth={1.5} dot={false} connectNulls />
-          <Line type="monotone" dataKey="rrp"        stroke="#a78bfa" strokeWidth={1.5} dot={false} connectNulls />
-        </LineChart>
-      </ResponsiveContainer>
-
-      <div className="flex flex-wrap gap-4 text-[9px] font-mono text-[#555566]">
-        <span><span className="text-[#60a5fa]">━</span> Fed Balance Sheet (Total Assets)</span>
-        <span><span className="text-[#f87171]">━</span> TGA (Treasury General Account)</span>
-        <span><span className="text-[#a78bfa]">━</span> RRP (Reverse Repo, RRP↓ = liquidity entering system)</span>
-      </div>
-    </div>
-  )
-}
-
-// ── FedBalanceChart ────────────────────────────────────────────────────────
-
-function FedBalanceChart({
-  total,
-  treasuries,
-  mbs,
-  isLoading,
-  isError,
-}: {
-  total:      DataPoint[]
-  treasuries: DataPoint[]
-  mbs:        DataPoint[]
-  isLoading:  boolean
-  isError:    boolean
-}) {
-  if (isLoading) return <LoadingChart height={260} />
-  if (isError || total.length === 0) return <NoDataChart height={260} />
-
-  const treasMap = new Map(treasuries.map((p) => [p.date, p.value]))
-  const mbsMap   = new Map(mbs.map((p) => [p.date, p.value]))
-
-  const merged = thin(
-    total.map((p) => ({
-      date:  p.date,
-      total: p.value,
-      treas: treasMap.get(p.date) ?? null,
-      mbs:   mbsMap.get(p.date)   ?? null,
-    })),
-    250,
-  )
-
-  return (
-    <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-xl p-5 space-y-3">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <div className="text-xs font-bold text-[#e0e0e0] font-mono">Fed Balance Sheet Decomposition</div>
-          <div className="text-[10px] text-[#555566] font-mono">
-            Total Assets, Treasuries &amp; MBS — weekly $B · QE/QT phases annotated
-          </div>
-        </div>
-        <div className="flex gap-4 text-[9px] font-mono flex-shrink-0">
-          <span><span className="text-[#e0e0e0]">━</span> Total</span>
-          <span><span className="text-[#60a5fa]">━</span> Treasuries</span>
-          <span><span className="text-[#a78bfa]">━</span> MBS</span>
-        </div>
-      </div>
-
-      <ResponsiveContainer width="100%" height={240}>
-        <LineChart data={merged} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
-          <XAxis
-            dataKey="date"
-            tick={AXIS}
-            tickLine={false}
-            axisLine={false}
-            tickFormatter={(d: string) => d.slice(0, 7)}
-            interval="preserveStartEnd"
-          />
-          <YAxis
-            tick={AXIS}
-            tickLine={false}
-            axisLine={false}
-            tickFormatter={(v: number) => fmtBShort(v)}
-            width={46}
-          />
-          <Tooltip
-            labelStyle={{ color: '#666' }}
-            contentStyle={TOOLTIP_CSS}
-            formatter={(value: unknown, name: string | number | undefined) => {
-              const labels: Record<string, string> = { total: 'Total Assets', treas: 'Treasuries', mbs: 'MBS' }
-              return [fmtB(value as number), labels[String(name ?? '')] ?? name]
-            }}
-          />
-          {/* QE4 */}
-          <ReferenceArea x1="2020-03-01" x2="2022-04-30" fill="#22c55e" fillOpacity={0.04} />
-          {/* QT2 */}
-          <ReferenceArea x1="2022-06-01" x2="2099-01-01" fill="#ef4444" fillOpacity={0.03} />
-          <ReferenceLine x="2022-06-01" stroke="#ef4444" strokeDasharray="3 3" strokeOpacity={0.5}
-            label={{ value: 'QT2 starts', position: 'insideTopRight', fill: '#ef4444', fontSize: 8, fontFamily: 'monospace' }}
-          />
-          <ReferenceLine x="2020-03-15" stroke="#22c55e" strokeDasharray="3 3" strokeOpacity={0.5}
-            label={{ value: 'QE4 (COVID)', position: 'insideTopLeft', fill: '#22c55e', fontSize: 8, fontFamily: 'monospace' }}
-          />
-          <Line type="monotone" dataKey="total" stroke="#e0e0e0" strokeWidth={2}   dot={false} connectNulls />
-          <Line type="monotone" dataKey="treas" stroke="#60a5fa" strokeWidth={1.5} dot={false} connectNulls />
-          <Line type="monotone" dataKey="mbs"   stroke="#a78bfa" strokeWidth={1.5} dot={false} connectNulls />
-        </LineChart>
-      </ResponsiveContainer>
-
-      <div className="text-[9px] font-mono text-[#333344]">Source: FRED (WALCL, TREAST, WSHOMCB)</div>
-    </div>
-  )
-}
-
-// ── RrpTgaCharts ───────────────────────────────────────────────────────────
-
-function RrpAreaChart({ data, isLoading, isError }: { data: DataPoint[]; isLoading: boolean; isError: boolean }) {
-  if (isLoading) return <LoadingChart height={180} />
-  if (isError || data.length === 0) return <NoDataChart height={180} />
-  const thinned = thin(data, 200)
-  return (
-    <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-xl p-5 space-y-2">
-      <div>
-        <div className="text-xs font-bold text-[#e0e0e0] font-mono">Reverse Repo (RRP)</div>
-        <div className="text-[10px] text-[#555566] font-mono">RRPONTSYD — Daily $B · RRP draining = liquidity entering system</div>
-      </div>
-      <div className="flex items-baseline gap-2">
-        <span className="text-2xl font-bold font-mono text-[#a78bfa]">{fmtB(thinned.at(-1)?.value ?? 0)}</span>
-        <span className="text-[9px] font-mono text-[#555566]">latest</span>
-      </div>
-      <ResponsiveContainer width="100%" height={140}>
-        <AreaChart data={thinned} margin={{ top: 2, right: 2, bottom: 0, left: 0 }}>
-          <defs>
-            <linearGradient id="grad-rrp" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%"  stopColor="#a78bfa" stopOpacity={0.25} />
-              <stop offset="95%" stopColor="#a78bfa" stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
-          <XAxis dataKey="date" tick={AXIS} tickLine={false} axisLine={false} tickFormatter={(d: string) => d.slice(0, 7)} interval="preserveStartEnd" />
-          <YAxis tick={AXIS} tickLine={false} axisLine={false} tickFormatter={(v: number) => fmtBShort(v)} width={44} />
-          <Tooltip formatter={(v: unknown) => [fmtB(v as number), 'RRP']} labelStyle={{ color: '#666' }} contentStyle={TOOLTIP_CSS} />
-          <Area type="monotone" dataKey="value" stroke="#a78bfa" fill="url(#grad-rrp)" strokeWidth={1.5} dot={false} connectNulls />
-        </AreaChart>
-      </ResponsiveContainer>
-      <div className="text-[9px] font-mono text-[#333344]">Source: FRED (RRPONTSYD)</div>
-    </div>
-  )
-}
-
-function TgaAreaChart({ data, isLoading, isError }: { data: DataPoint[]; isLoading: boolean; isError: boolean }) {
-  if (isLoading) return <LoadingChart height={180} />
-  if (isError || data.length === 0) return <NoDataChart height={180} />
-  const thinned = thin(data, 200)
-  return (
-    <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-xl p-5 space-y-2">
-      <div>
-        <div className="text-xs font-bold text-[#e0e0e0] font-mono">Treasury General Account (TGA)</div>
-        <div className="text-[10px] text-[#555566] font-mono">WTREGEN — Weekly $B · TGA building = liquidity leaving system</div>
-      </div>
-      <div className="flex items-baseline gap-2">
-        <span className="text-2xl font-bold font-mono text-[#f87171]">{fmtB(thinned.at(-1)?.value ?? 0)}</span>
-        <span className="text-[9px] font-mono text-[#555566]">latest</span>
-      </div>
-      <ResponsiveContainer width="100%" height={140}>
-        <AreaChart data={thinned} margin={{ top: 2, right: 2, bottom: 0, left: 0 }}>
-          <defs>
-            <linearGradient id="grad-tga" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%"  stopColor="#f87171" stopOpacity={0.25} />
-              <stop offset="95%" stopColor="#f87171" stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
-          <XAxis dataKey="date" tick={AXIS} tickLine={false} axisLine={false} tickFormatter={(d: string) => d.slice(0, 7)} interval="preserveStartEnd" />
-          <YAxis tick={AXIS} tickLine={false} axisLine={false} tickFormatter={(v: number) => fmtBShort(v)} width={44} />
-          <Tooltip formatter={(v: unknown) => [fmtB(v as number), 'TGA']} labelStyle={{ color: '#666' }} contentStyle={TOOLTIP_CSS} />
-          <Area type="monotone" dataKey="value" stroke="#f87171" fill="url(#grad-tga)" strokeWidth={1.5} dot={false} connectNulls />
-        </AreaChart>
-      </ResponsiveContainer>
-      <div className="text-[9px] font-mono text-[#333344]">Source: FRED (WTREGEN)</div>
-    </div>
-  )
-}
-
-// ── GlobalM2Chart ──────────────────────────────────────────────────────────
-
-function GlobalM2IndexedChart({
-  usIndexed,
-  euIndexed,
-  jpIndexed,
-  cnIndexed,
-  isLoading,
-  isError,
-}: {
-  usIndexed:  DataPoint[]
-  euIndexed:  DataPoint[]
-  jpIndexed:  DataPoint[]
-  cnIndexed:  DataPoint[]
-  isLoading:  boolean
-  isError:    boolean
-}) {
-  if (isLoading) return <LoadingChart height={220} />
-  if (isError)   return <NoDataChart height={220} label="Failed to load" />
-
-  const usMap = new Map(usIndexed.map((p) => [p.date, p.value]))
-  const euMap = new Map(euIndexed.map((p) => [p.date, p.value]))
-  const jpMap = new Map(jpIndexed.map((p) => [p.date, p.value]))
-  const cnMap = new Map(cnIndexed.map((p) => [p.date, p.value]))
-
-  const allDates = Array.from(
-    new Set([
-      ...usIndexed.map((p) => p.date),
-      ...euIndexed.map((p) => p.date),
-      ...jpIndexed.map((p) => p.date),
-      ...cnIndexed.map((p) => p.date),
-    ]),
-  ).sort()
-
-  const merged = thin(
-    allDates.map((date) => ({
-      date,
-      us: usMap.get(date) ?? null,
-      eu: euMap.get(date) ?? null,
-      jp: jpMap.get(date) ?? null,
-      cn: cnMap.get(date) ?? null,
-    })),
-    200,
-  )
-
-  return (
-    <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-xl p-5 space-y-3">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <div className="text-xs font-bold text-[#e0e0e0] font-mono">Global M2 — Indexed Growth</div>
-          <div className="text-[10px] text-[#555566] font-mono">All series indexed to 100 at start date — comparable relative growth in local currency</div>
-        </div>
-        <div className="flex gap-3 text-[9px] font-mono flex-shrink-0">
-          <span><span className="text-[#60a5fa]">━</span> US</span>
-          <span><span className="text-[#34d399]">━</span> EU</span>
-          <span><span className="text-[#f59e0b]">━</span> JP</span>
-          <span><span className="text-[#f87171]">━</span> CN</span>
-        </div>
-      </div>
-      <ResponsiveContainer width="100%" height={200}>
-        <LineChart data={merged} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
-          <XAxis dataKey="date" tick={AXIS} tickLine={false} axisLine={false} tickFormatter={(d: string) => d.slice(0, 7)} interval="preserveStartEnd" />
-          <YAxis tick={AXIS} tickLine={false} axisLine={false} tickFormatter={(v: number) => v.toFixed(0)} width={38} domain={['auto', 'auto']} />
-          <Tooltip
-            labelStyle={{ color: '#666' }}
-            contentStyle={TOOLTIP_CSS}
-            formatter={(value: unknown, name: string | number | undefined) => {
-              const labels: Record<string, string> = { us: 'US M2', eu: 'EU M2', jp: 'JP M2', cn: 'CN M2' }
-              return [`${(value as number).toFixed(1)}`, labels[String(name ?? '')] ?? name]
-            }}
-          />
-          <ReferenceLine y={100} stroke="#333344" strokeDasharray="3 3" />
-          <Line type="monotone" dataKey="us" stroke="#60a5fa" strokeWidth={1.5} dot={false} connectNulls />
-          <Line type="monotone" dataKey="eu" stroke="#34d399" strokeWidth={1.5} dot={false} connectNulls />
-          <Line type="monotone" dataKey="jp" stroke="#f59e0b" strokeWidth={1.5} dot={false} connectNulls />
-          <Line type="monotone" dataKey="cn" stroke="#f87171" strokeWidth={1.5} dot={false} connectNulls />
-        </LineChart>
-      </ResponsiveContainer>
-      <div className="text-[9px] font-mono text-[#333344]">Source: FRED (M2SL, MANMM101 series) · Indexed = 100 at earliest available date</div>
-    </div>
-  )
-}
-
-function GlobalM2YoYChart({
-  usYoY,
-  euYoY,
-  jpYoY,
-  cnYoY,
-  btcHistory,
-  isLoading,
-  isError,
-}: {
-  usYoY:      DataPoint[]
-  euYoY:      DataPoint[]
-  jpYoY:      DataPoint[]
-  cnYoY:      DataPoint[]
-  btcHistory: DataPoint[]
-  isLoading:  boolean
-  isError:    boolean
-}) {
-  if (isLoading) return <LoadingChart height={220} />
-  if (isError)   return <NoDataChart height={220} label="Failed to load" />
-
-  const euMap  = new Map(euYoY.map((p) => [p.date, p.value]))
-  const jpMap  = new Map(jpYoY.map((p) => [p.date, p.value]))
-  const cnMap  = new Map(cnYoY.map((p) => [p.date, p.value]))
-  const sortedBtcM2 = [...btcHistory].sort((a, b) => a.date.localeCompare(b.date))
-  function nearestBtcM2(date: string): number | null {
-    for (let i = sortedBtcM2.length - 1; i >= 0; i--) {
-      if (sortedBtcM2[i].date <= date) {
-        const diff = (new Date(date).getTime() - new Date(sortedBtcM2[i].date).getTime()) / 86_400_000
-        return diff <= 7 ? sortedBtcM2[i].value : null
-      }
-    }
-    return null
-  }
-
-  const merged = thin(
-    usYoY.map((p) => ({
-      date: p.date,
-      us:   p.value,
-      eu:   euMap.get(p.date)  ?? null,
-      jp:   jpMap.get(p.date)  ?? null,
-      cn:   cnMap.get(p.date)  ?? null,
-      btc:  nearestBtcM2(p.date),
-    })).filter((p) => p.btc !== null),
-    200,
-  )
-
-  return (
-    <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-xl p-5 space-y-3">
-      <div className="flex items-start justify-between gap-4">
-        <div>
-          <div className="text-xs font-bold text-[#e0e0e0] font-mono">Global M2 YoY Growth &amp; BTC Price</div>
-          <div className="text-[10px] text-[#555566] font-mono">Year-over-year % change — all regions + BTC price overlay (right axis)</div>
-        </div>
-        <div className="flex gap-3 text-[9px] font-mono flex-shrink-0">
-          <span><span className="text-[#60a5fa]">━</span> US</span>
-          <span><span className="text-[#34d399]">━</span> EU</span>
-          <span><span className="text-[#f59e0b]">━</span> JP</span>
-          <span><span className="text-[#f87171]">━</span> CN</span>
-          <span><span className="text-[#fbbf24]">⋯</span> BTC</span>
-        </div>
-      </div>
-
-      <ResponsiveContainer width="100%" height={200}>
-        <ComposedChart data={merged} margin={{ top: 4, right: 48, bottom: 0, left: 4 }}>
-          <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
-          <XAxis dataKey="date" tick={AXIS} tickLine={false} axisLine={false} tickFormatter={(d: string) => d.slice(0, 7)} interval="preserveStartEnd" />
-          <YAxis yAxisId="left" tick={AXIS} tickLine={false} axisLine={false} tickFormatter={(v: number) => `${v.toFixed(0)}%`} width={38} />
-          <YAxis yAxisId="right" orientation="right" tick={AXIS} tickLine={false} axisLine={false} tickFormatter={(v: number) => `$${(v / 1000).toFixed(0)}K`} width={46} />
-          <Tooltip
-            labelStyle={{ color: '#666' }}
-            contentStyle={TOOLTIP_CSS}
-            formatter={(value: unknown, name: string | number | undefined) => {
-              const v = value as number
-              if (name === 'btc') return [`$${v.toLocaleString('en-US', { maximumFractionDigits: 0 })}`, 'BTC Price']
-              const labels: Record<string, string> = { us: 'US M2 YoY', eu: 'EU M2 YoY', jp: 'JP M2 YoY', cn: 'CN M2 YoY' }
-              return [fmtPct(v), labels[String(name ?? '')] ?? name]
-            }}
-          />
-          <ReferenceLine yAxisId="left" y={0} stroke="#333344" strokeDasharray="3 3" />
-          <Line yAxisId="left"  type="monotone" dataKey="us"  stroke="#60a5fa" strokeWidth={1.5} dot={false} connectNulls />
-          <Line yAxisId="left"  type="monotone" dataKey="eu"  stroke="#34d399" strokeWidth={1.5} dot={false} connectNulls />
-          <Line yAxisId="left"  type="monotone" dataKey="jp"  stroke="#f59e0b" strokeWidth={1.5} dot={false} connectNulls />
-          <Line yAxisId="left"  type="monotone" dataKey="cn"  stroke="#f87171" strokeWidth={1.5} dot={false} connectNulls />
-          <Line yAxisId="right" type="monotone" dataKey="btc" stroke="#fbbf24" strokeWidth={1} strokeDasharray="4 2" dot={false} connectNulls />
-        </ComposedChart>
-      </ResponsiveContainer>
-      <div className="text-[9px] font-mono text-[#333344]">Source: FRED (M2SL, MANMM101 series) · Yahoo Finance (BTC-USD)</div>
-    </div>
-  )
-}
-
-// ── CreditGrowthChart ──────────────────────────────────────────────────────
-
-function CreditGrowthChart({
-  totalBankCredit,
-  businessLoans,
-  totalYoY,
-  businessYoY,
-  isLoading,
-  isError,
-}: {
-  totalBankCredit: DataPoint[]
-  businessLoans:   DataPoint[]
-  totalYoY:        DataPoint[]
-  businessYoY:     DataPoint[]
-  isLoading:       boolean
-  isError:         boolean
-}) {
-  if (isLoading) return <LoadingChart height={260} />
-  if (isError || totalBankCredit.length === 0) return <NoDataChart height={260} />
-
-  const bizMap = new Map(businessLoans.map((p) => [p.date, p.value]))
-  const merged = thin(
-    totalBankCredit.map((p) => ({
-      date:  p.date,
-      total: p.value,
-      biz:   bizMap.get(p.date) ?? null,
-    })),
-    200,
-  )
-
-  const yoyBizMap = new Map(businessYoY.map((p) => [p.date, p.value]))
-  const yoyMerged = thin(
-    totalYoY.map((p) => ({
-      date:  p.date,
-      total: p.value,
-      biz:   yoyBizMap.get(p.date) ?? null,
-    })),
-    200,
-  )
-
-  return (
-    <div className="space-y-4">
-      {/* Absolute levels */}
-      <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-xl p-5 space-y-3">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <div className="text-xs font-bold text-[#e0e0e0] font-mono">Bank Credit — Absolute Levels</div>
-            <div className="text-[10px] text-[#555566] font-mono">Total Bank Credit &amp; C&amp;I Loans — weekly $B</div>
-          </div>
-          <div className="flex gap-4 text-[9px] font-mono flex-shrink-0">
-            <span><span className="text-[#34d399]">━</span> Total Bank Credit</span>
-            <span><span className="text-[#60a5fa]">━</span> C&amp;I Loans</span>
-          </div>
-        </div>
-        <ResponsiveContainer width="100%" height={180}>
-          <LineChart data={merged} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
-            <XAxis dataKey="date" tick={AXIS} tickLine={false} axisLine={false} tickFormatter={(d: string) => d.slice(0, 7)} interval="preserveStartEnd" />
-            <YAxis tick={AXIS} tickLine={false} axisLine={false} tickFormatter={(v: number) => fmtBShort(v)} width={46} domain={['auto', 'auto']} />
-            <Tooltip
-              labelStyle={{ color: '#666' }}
-              contentStyle={TOOLTIP_CSS}
-              formatter={(value: unknown, name: string | number | undefined) => {
-                const labels: Record<string, string> = { total: 'Total Bank Credit', biz: 'C&I Loans' }
-                return [fmtB(value as number), labels[String(name ?? '')] ?? name]
-              }}
-            />
-            <Line type="monotone" dataKey="total" stroke="#34d399" strokeWidth={2}   dot={false} connectNulls />
-            <Line type="monotone" dataKey="biz"   stroke="#60a5fa" strokeWidth={1.5} dot={false} connectNulls />
-          </LineChart>
-        </ResponsiveContainer>
-        <div className="text-[9px] font-mono text-[#333344]">Source: FRED (TOTBKCR, BUSLOANS)</div>
-      </div>
-
-      {/* YoY % change */}
-      <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-xl p-5 space-y-3">
-        <div className="flex items-start justify-between gap-4">
-          <div>
-            <div className="text-xs font-bold text-[#e0e0e0] font-mono">Bank Credit YoY Growth</div>
-            <div className="text-[10px] text-[#555566] font-mono">Year-over-year % change — slowing credit growth signals tightening financial conditions</div>
-          </div>
-          <div className="flex gap-4 text-[9px] font-mono flex-shrink-0">
-            <span><span className="text-[#34d399]">━</span> Total Credit</span>
-            <span><span className="text-[#60a5fa]">━</span> C&amp;I Loans</span>
-          </div>
-        </div>
-        <ResponsiveContainer width="100%" height={160}>
-          <ComposedChart data={yoyMerged} margin={{ top: 4, right: 4, bottom: 0, left: 4 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke={GRID} />
-            <XAxis dataKey="date" tick={AXIS} tickLine={false} axisLine={false} tickFormatter={(d: string) => d.slice(0, 7)} interval="preserveStartEnd" />
-            <YAxis tick={AXIS} tickLine={false} axisLine={false} tickFormatter={(v: number) => `${v.toFixed(0)}%`} width={38} />
-            <Tooltip
-              labelStyle={{ color: '#666' }}
-              contentStyle={TOOLTIP_CSS}
-              formatter={(value: unknown, name: string | number | undefined) => {
-                const labels: Record<string, string> = { total: 'Total Credit YoY', biz: 'C&I Loans YoY' }
-                return [fmtPct(value as number), labels[String(name ?? '')] ?? name]
-              }}
-            />
-            <ReferenceLine y={0} stroke="#555566" strokeDasharray="3 3" />
-            <Bar dataKey="total" fill="#34d399" fillOpacity={0.5} />
-            <Line type="monotone" dataKey="biz" stroke="#60a5fa" strokeWidth={1.5} dot={false} connectNulls />
-          </ComposedChart>
-        </ResponsiveContainer>
-        <div className="text-[9px] font-mono text-[#333344]">Source: FRED (TOTBKCR, BUSLOANS)</div>
-      </div>
-    </div>
-  )
-}
-
-// ── Date range selector ────────────────────────────────────────────────────
-
-type Range = '6M' | '1Y' | '5Y' | '10Y' | '15Y'
-const RANGES: Range[] = ['6M', '1Y', '5Y', '10Y', '15Y']
-
-function cutoff(r: Range): string {
-  const d = new Date()
-  if (r === '6M')  d.setMonth(d.getMonth() - 6)
-  if (r === '1Y')  d.setFullYear(d.getFullYear() - 1)
-  if (r === '5Y')  d.setFullYear(d.getFullYear() - 5)
-  if (r === '10Y') d.setFullYear(d.getFullYear() - 10)
-  if (r === '15Y') d.setFullYear(d.getFullYear() - 15)
-  return d.toISOString().slice(0, 10)
-}
-
-// ── PAGE ───────────────────────────────────────────────────────────────────
 
 export default function LiquidityPage() {
-  const { data, isLoading, isError } = useLiquidityData()
-  const [range, setRange] = useState<Range>('5Y')
-  const cut = cutoff(range)
+  const query = useLiquidityData()
+  const { data } = query
+  const { cut, over, control } = useSpan('liquidity', ['6M', '1Y', '5Y', '10Y', '15Y'], '5Y')
+  const state = stateOf(query)
 
-  // ── filtered data (client-side, no re-fetch) ──────────────────────────
-  const f = <T extends { date: string }>(arr: T[]) => arr.filter((p) => p.date >= cut)
+  const parts = useMemo(() => {
+    const history = data?.netLiquidity.history ?? []
+    const pick = (key: 'net' | 'fedBalance' | 'tga' | 'rrp') => history.map((p) => ({ date: p.date, value: p[key] }))
+    return { net: pick('net'), fed: pick('fedBalance'), tga: pick('tga'), rrp: pick('rrp') }
+  }, [data])
 
-  const nl     = data?.netLiquidity.latest
-  const fbLatest  = data?.fedBalance.total.at(-1)?.value ?? 0
-  const rrpLatest = data?.rrp.at(-1)?.value              ?? 0
-  const tgaLatest = data?.tga.at(-1)?.value              ?? 0
-  const m2Latest  = data?.globalM2.usHistory.at(-1)?.value ?? 0
-  const tbc       = data?.creditGrowth.totalBankCredit.at(-1)?.value ?? 0
+  const ridges = useMemo(() => {
+    if (!data) return null
+    const from = yearsAgo(10)
+    return [
+      ridge('net liquidity', parts.net, usd, 365, from),
+      ridge('Fed balance sheet', data.fedBalance.total, usd, 365, from),
+      ridge('Treasury’s cash', data.tga, usd, 365, from),
+      ridge('reverse repo', data.rrp, usd, 365, from),
+      ridge('money supply', data.usM2.history, usd, 365, from),
+      ridge('bank credit', data.creditGrowth.totalBankCredit, usd, 365, from),
+    ]
+  }, [data, parts])
 
-  // WoW changes (prev week = second-to-last)
-  const fbPrev     = data?.fedBalance.total.at(-2)?.value              ?? fbLatest
-  const rrpPrev    = data?.rrp.at(-2)?.value                           ?? rrpLatest
-  const tgaPrev    = data?.tga.at(-2)?.value                           ?? tgaLatest
-  const m2Prev     = data?.globalM2.usHistory.at(-2)?.value            ?? m2Latest
-  const tbcPrev    = data?.creditGrowth.totalBankCredit.at(-2)?.value  ?? tbc
-
-  const pct = (cur: number, prev: number) =>
-    prev !== 0 ? Math.round(((cur - prev) / Math.abs(prev)) * 10000) / 100 : 0
-
-  const metrics: MetricItem[] = [
-    {
-      label:       'Fed Balance Sheet',
-      value:       fbLatest > 0 ? fmtB(fbLatest) : '—',
-      change:      pct(fbLatest, fbPrev),
-      sub:         'WALCL · Total Assets',
-      colorScheme: 'green-red',
-    },
-    {
-      label:       'Net Liquidity',
-      value:       nl?.net != null ? fmtB(nl.net) : '—',
-      change:      nl?.changeWoW ?? 0,
-      sub:         'Fed BS − TGA − RRP',
-      colorScheme: 'green-red',
-    },
-    {
-      label:       'RRP',
-      value:       rrpLatest > 0 ? fmtB(rrpLatest) : '—',
-      change:      pct(rrpLatest, rrpPrev),
-      sub:         'RRPONTSYD · ↓ = bullish',
-      colorScheme: 'red-green',
-    },
-    {
-      label:       'TGA',
-      value:       tgaLatest > 0 ? fmtB(tgaLatest) : '—',
-      change:      pct(tgaLatest, tgaPrev),
-      sub:         'WTREGEN · ↓ = bullish',
-      colorScheme: 'red-green',
-    },
-    {
-      label:       'US M2',
-      value:       m2Latest > 0 ? fmtB(m2Latest) : '—',
-      change:      pct(m2Latest, m2Prev),
-      sub:         'M2SL · Money Supply',
-      colorScheme: 'green-red',
-    },
-    {
-      label:       'Bank Credit',
-      value:       tbc > 0 ? fmtB(tbc) : '—',
-      change:      pct(tbc, tbcPrev),
-      sub:         'TOTBKCR · Total',
-      colorScheme: 'green-red',
-    },
-  ]
+  const fed = data?.fedBalance
+  const credit = data?.creditGrowth
+  const net = data?.netLiquidity.latest
+  const year = change(latest(parts.net), daysBefore(parts.net, 365))
+  const full = { state, className: 'sm:col-span-2 xl:col-span-4' }
+  const wide = { state, className: 'sm:col-span-2' }
 
   return (
-    <div className="flex-1 overflow-y-auto p-4 lg:p-6 space-y-8">
-
-      {/* Page header */}
-      <div>
-        <h1 className="text-xl font-bold font-mono text-[#e0e0e0]">Liquidity &amp; Flows</h1>
-        <p className="text-xs font-mono text-[#555566] mt-1">
-          US Net Liquidity · Fed Balance Sheet · Global M2 · Reverse Repo · TGA · Bank Credit
-        </p>
-      </div>
-
-      {/* Metric strip */}
-      <MetricHeatmapStrip metrics={metrics} />
-
-      {/* ── Date range selector ───────────────────────────────────────── */}
-      <div className="flex items-center gap-1">
-        {RANGES.map((r) => (
-          <button
-            key={r}
-            onClick={() => setRange(r)}
-            className={`px-2.5 py-1 text-xs font-medium font-mono rounded transition-colors ${
-              range === r
-                ? 'bg-[#3b82f6] text-white'
-                : 'text-[#999999] hover:text-[#e0e0e0] hover:bg-[#1a1a2e]'
-            }`}
-          >
-            {r}
-          </button>
-        ))}
-      </div>
-
-      {/* ── US NET LIQUIDITY ──────────────────────────────────────────── */}
-      <section>
-        <SectionTitle
-          title="US Net Liquidity"
-          subtitle="Net Liquidity = Fed Balance Sheet − Treasury General Account (TGA) − Reverse Repo (RRP)"
+    <TabPage
+      tab="liquidity"
+      title="Liquidity"
+      lead={
+        net && year != null
+          ? `Net liquidity in the US financial system is ${usd(net.net)}, ${Math.abs(year) < 0.5 ? 'little changed' : year > 0 ? `up ${year.toFixed(1)}%` : `down ${(-year).toFixed(1)}%`} on a year ago.`
+          : 'How much money is moving through the US financial system.'
+      }
+      ridges={ridges}
+      years={10}
+      caption="Teal is higher than a year ago, orange lower."
+      span={control}
+      figuresNote={`Change ${over}.`}
+      figures={[
+        keyFigure('Net liquidity', cut(parts.net), usd),
+        keyFigure('Fed balance sheet', cut(fed?.total), usd),
+        keyFigure('Reverse repo', cut(data?.rrp), usd),
+        keyFigure('Treasury’s cash', cut(data?.tga), usd),
+        keyFigure('Money supply (M2)', cut(data?.usM2.history), usd),
+        keyFigure('Bank credit', cut(credit?.totalBankCredit), usd),
+      ]}
+    >
+      <Group title="Net liquidity and Bitcoin" nav="Net liquidity">
+        <ChartTile
+          {...full}
+          tone="teal"
+          label="US net liquidity"
+          value={net && usd(net.net)}
+          detail={net && `${pct(net.changeWoW, 2)} on the week, ${shortDate(net.date)}`}
+          lines={[{ name: 'Net liquidity', data: cut(parts.net), kind: 'area' }]}
+          height={210}
+          gutter={58}
+          span={latest(parts.net) && [cut(parts.net)[0].date, latest(parts.net)!.date]}
+          format={usd}
+          axis={short}
+          events={[{ date: '2020-03-15', label: 'Fed starts buying bonds' }, { date: '2022-06-01', label: 'Fed starts shrinking' }]}
+          second={{ label: 'Bitcoin, on a scale where equal steps are equal percentages', lines: [{ name: 'Bitcoin', data: cut(data?.btcHistory).filter((p) => p.date <= (latest(parts.net)?.date ?? '')), color: '#ffb14d' }], format: btc, axis: btcShort, height: 160, log: true }}
+          source="FRED: WALCL, WTREGEN and RRPONTSYD. Bitcoin weekly from Yahoo Finance"
         />
-        <div className="space-y-4">
-          <NetLiquidityChart
-            history={f(data?.netLiquidity.history    ?? [])}
-            btcHistory={f(data?.btcHistory           ?? [])}
-            isLoading={isLoading}
-            isError={!!isError}
-          />
-          <NetLiquidityComponents
-            history={f(data?.netLiquidity.history ?? [])}
-            isLoading={isLoading}
-            isError={!!isError}
-          />
-        </div>
-      </section>
+        <ChartTile
+          {...full}
+          tone="navy"
+          label="What makes it up"
+          value={net && usd(net.fedBalance)}
+          detail={net && `Fed balance sheet, before the two drains, all on ${shortDate(net.date)}`}
+          stats={net && [{ label: 'Treasury’s cash', value: usd(net.tga) }, { label: 'Reverse repo', value: usd(net.rrp) }]}
+          lines={[
+            { name: 'Balance sheet', data: cut(parts.fed), bold: true },
+            { name: 'Treasury’s cash', data: cut(parts.tga) },
+            { name: 'Reverse repo', data: cut(parts.rrp) },
+          ]}
+          height={210}
+          zero
+          format={usd}
+          axis={short}
+          source="FRED: WALCL, WTREGEN and RRPONTSYD"
+        />
+      </Group>
 
-      {/* ── FED BALANCE SHEET ─────────────────────────────────────────── */}
-      <section>
-        <SectionTitle
-          title="Fed Balance Sheet Decomposition"
-          subtitle="Total Assets, Treasuries held outright &amp; Mortgage-Backed Securities — QE/QT phases annotated"
+      <Group title="Inside the Fed">
+        <ChartTile
+          {...full}
+          tone="ocean"
+          label="Fed balance sheet"
+          value={fed && usd(latest(fed.total)!.value)}
+          detail={weekly(fed?.total)}
+          stats={fed && [{ label: 'Treasuries', value: usd(latest(fed.treasuries)!.value) }, { label: 'Mortgage bonds', value: usd(latest(fed.mbs)!.value) }]}
+          lines={[
+            { name: 'Total', data: cut(fed?.total), color: '#ffffff', bold: true },
+            { name: 'Treasuries', data: cut(fed?.treasuries), color: '#6aabff' },
+            { name: 'Mortgage bonds', data: cut(fed?.mbs), color: '#f0a93c' },
+          ]}
+          height={230}
+          zero
+          format={usd}
+          axis={short}
+          events={[{ date: '2020-03-15', label: 'Buying, from March 2020' }, { date: '2022-06-01', label: 'Shrinking, from June 2022' }]}
+          source="FRED: WALCL, TREAST and WSHOMCB"
         />
-        <FedBalanceChart
-          total={f(data?.fedBalance.total           ?? [])}
-          treasuries={f(data?.fedBalance.treasuries ?? [])}
-          mbs={f(data?.fedBalance.mbs               ?? [])}
-          isLoading={isLoading}
-          isError={!!isError}
+        <ChartTile
+          {...wide}
+          tone="violet"
+          label="Reverse repo"
+          value={data && usd(latest(data.rrp)!.value)}
+          detail={weekly(data?.rrp)}
+          lines={[{ name: 'Reverse repo', data: cut(data?.rrp), kind: 'area' }]}
+          zero
+          format={usd}
+          axis={short}
+          note="Cash that money funds park at the Fed overnight. As it drains, it flows back into markets."
+          source="FRED: RRPONTSYD"
+          sourceHref="https://fred.stlouisfed.org/series/RRPONTSYD"
         />
-      </section>
+        <ChartTile
+          {...wide}
+          tone="plum"
+          label="Treasury’s cash at the Fed"
+          value={data && usd(latest(data.tga)!.value)}
+          detail={weekly(data?.tga)}
+          lines={[{ name: 'Treasury’s cash', data: cut(data?.tga), kind: 'area' }]}
+          zero
+          format={usd}
+          axis={short}
+          note="The government's own account. Spending it down puts money into the system."
+          source="FRED: WTREGEN"
+          sourceHref="https://fred.stlouisfed.org/series/WTREGEN"
+        />
+      </Group>
 
-      {/* ── REVERSE REPO & TGA ────────────────────────────────────────── */}
-      <section>
-        <SectionTitle
-          title="Reverse Repo &amp; Treasury General Account"
-          subtitle="Key liquidity drain/injection mechanisms — declining RRP or TGA releases liquidity into the financial system"
+      <Group title="Money supply">
+        <ChartTile
+          {...wide}
+          tone="gold"
+          label="US money supply (M2)"
+          value={data && usd(latest(data.usM2.history)!.value)}
+          detail={data && `${pct(change(latest(data.usM2.history), daysBefore(data.usM2.history, 28)) ?? 0, 2)} on the month, ${monthYear(latest(data.usM2.history)!.date)}`}
+          lines={[{ name: 'M2', data: cut(data?.usM2.history), kind: 'area' }]}
+          height={250}
+          format={usd}
+          axis={short}
+          source="FRED: M2SL"
+          sourceHref="https://fred.stlouisfed.org/series/M2SL"
         />
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <RrpAreaChart
-            data={f(data?.rrp ?? [])}
-            isLoading={isLoading}
-            isError={!!isError}
-          />
-          <TgaAreaChart
-            data={f(data?.tga ?? [])}
-            isLoading={isLoading}
-            isError={!!isError}
-          />
-        </div>
-      </section>
+        <ChartTile
+          {...wide}
+          tone="ember"
+          label="Money supply growth, on a year earlier"
+          value={data && pct(latest(data.usM2.yoy)!.value)}
+          detail={data && monthYear(latest(data.usM2.yoy)!.date)}
+          lines={[{ name: 'Growth', data: cut(data?.usM2.yoy), kind: 'bars' }]}
+          height={130}
+          gutter={50}
+          span={data && [cut(data.usM2.yoy)[0].date, latest(data.usM2.yoy)!.date]}
+          format={(v) => pct(v)}
+          axis={(v) => pct(v, 0)}
+          second={{ label: 'Bitcoin over the same period', lines: [{ name: 'Bitcoin', data: cut(data?.btcHistory).filter((p) => p.date <= (latest(data?.usM2.yoy)?.date ?? '')), color: '#ffb14d' }], format: btc, axis: btcShort, height: 110, log: true }}
+          source="FRED: M2SL. Bitcoin weekly from Yahoo Finance"
+        />
+      </Group>
 
-      {/* ── GLOBAL M2 ─────────────────────────────────────────────────── */}
-      <section>
-        <SectionTitle
-          title="Global M2"
-          subtitle="US, Eurozone, Japan &amp; China money supply — indexed growth &amp; YoY % change with BTC price overlay"
+      <Group title="Bank lending">
+        <ChartTile
+          {...wide}
+          tone="steel"
+          label="Total bank credit"
+          value={credit && usd(latest(credit.totalBankCredit)!.value)}
+          detail={weekly(credit?.totalBankCredit)}
+          stats={credit && [{ label: 'Business loans', value: usd(latest(credit.businessLoans)!.value) }]}
+          lines={[
+            { name: 'Total credit', data: cut(credit?.totalBankCredit) },
+            { name: 'Business loans', data: cut(credit?.businessLoans) },
+          ]}
+          height={200}
+          zero
+          format={usd}
+          axis={short}
+          source="FRED: TOTBKCR and BUSLOANS"
         />
-        <div className="space-y-4">
-          <GlobalM2IndexedChart
-            usIndexed={f(data?.globalM2.usIndexed ?? [])}
-            euIndexed={f(data?.globalM2.euIndexed ?? [])}
-            jpIndexed={f(data?.globalM2.jpIndexed ?? [])}
-            cnIndexed={f(data?.globalM2.cnIndexed ?? [])}
-            isLoading={isLoading}
-            isError={!!isError}
-          />
-          <GlobalM2YoYChart
-            usYoY={f(data?.globalM2.usYoY  ?? [])}
-            euYoY={f(data?.globalM2.euYoY  ?? [])}
-            jpYoY={f(data?.globalM2.jpYoY  ?? [])}
-            cnYoY={f(data?.globalM2.cnYoY  ?? [])}
-            btcHistory={f(data?.btcHistory  ?? [])}
-            isLoading={isLoading}
-            isError={!!isError}
-          />
-        </div>
-      </section>
-
-      {/* ── CREDIT GROWTH ─────────────────────────────────────────────── */}
-      <section>
-        <SectionTitle
-          title="Credit Growth"
-          subtitle="Total Bank Credit &amp; Commercial &amp; Industrial Loans — absolute levels and YoY % change"
+        <ChartTile
+          {...wide}
+          tone="teal"
+          label="Bank credit growth, on a year earlier"
+          value={credit && pct(latest(credit.totalYoY)!.value)}
+          detail="Slower growth means tighter conditions"
+          stats={credit && [{ label: 'Business loans', value: pct(latest(credit.businessYoY)!.value) }]}
+          lines={[
+            { name: 'Total credit', data: cut(credit?.totalYoY) },
+            { name: 'Business loans', data: cut(credit?.businessYoY) },
+          ]}
+          height={200}
+          zero
+          format={(v) => pct(v)}
+          axis={(v) => pct(v, 0)}
+          source="FRED: TOTBKCR and BUSLOANS"
         />
-        <CreditGrowthChart
-          totalBankCredit={f(data?.creditGrowth.totalBankCredit ?? [])}
-          businessLoans={f(data?.creditGrowth.businessLoans     ?? [])}
-          totalYoY={f(data?.creditGrowth.totalYoY               ?? [])}
-          businessYoY={f(data?.creditGrowth.businessYoY         ?? [])}
-          isLoading={isLoading}
-          isError={!!isError}
-        />
-      </section>
-
-    </div>
+      </Group>
+    </TabPage>
   )
 }

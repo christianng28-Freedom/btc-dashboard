@@ -1,3 +1,5 @@
+import { scoreLabel } from './score-label'
+
 export interface OverallScoreComponents {
   taScore: number
   fundamentalScore: number
@@ -6,14 +8,6 @@ export interface OverallScoreComponents {
   label: string
   color: string
   hasOnChain: boolean    // false until V2 on-chain module
-}
-
-function scoreLabel(score: number): { label: string; color: string } {
-  if (score <= 15) return { label: 'Strong Buy', color: '#22c55e' }
-  if (score <= 35) return { label: 'Buy', color: '#86efac' }
-  if (score <= 65) return { label: 'Neutral', color: '#f59e0b' }
-  if (score <= 85) return { label: 'Sell', color: '#f87171' }
-  return { label: 'Strong Sell', color: '#ef4444' }
 }
 
 /**

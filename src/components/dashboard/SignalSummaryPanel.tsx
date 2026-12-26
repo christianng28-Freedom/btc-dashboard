@@ -1,9 +1,12 @@
 'use client'
-import { BandScale, LabelChip } from '@/components/dashboard/ScoreScale'
-import type { OverallScoreComponents } from '@/lib/calc/overall-score'
-import type { TechnicalScoreComponents } from '@/lib/calc/technical-scores'
+import { Tile } from '@/components/look/tiles'
 import type { FundamentalScoreComponents } from '@/lib/calc/fundamental-scores'
 import type { OnChainScoreComponents } from '@/lib/calc/onchain-scores'
+import type { OverallScoreComponents } from '@/lib/calc/overall-score'
+import { scoreLabel } from '@/lib/calc/score-label'
+import type { TechnicalScoreComponents } from '@/lib/calc/technical-scores'
+import Link from 'next/link'
+import { ScoreDial } from './ScoreScale'
 
 interface Props {
   taScore: TechnicalScoreComponents | null
@@ -12,127 +15,51 @@ interface Props {
   onChainScore: OnChainScoreComponents | null
 }
 
-/**
- * Conviction signals, redesigned for glanceability:
- *  - Overall is the hero — big number, label chip, full-width band scale
- *  - The three pillars are horizontal band rows, not mini-gauges
- *  - Scale: 0 = Strong Buy (left/green) … 100 = Strong Sell (right/red)
- */
+/** What a score in each zone has meant, in a sentence that claims nothing about today's figures. */
+const MEANING: Record<string, string> = {
+  'Strong buy': 'Nearly everything points to a cheap, unloved market. Readings like this have often come before large rises.',
+  Buy: 'The balance leans towards buying. Adding slowly fits this better than going all in.',
+  Neutral: 'No clear edge either way. Holding a steady amount and waiting for a clearer reading is reasonable.',
+  Sell: 'Risk is building. Readings like this have often come before sharp swings or a fall, so consider trimming.',
+  'Strong sell': 'Nearly everything points to an overheated market. Readings like this have come near past tops.',
+}
 
-function PillarRow({
-  title,
-  subtitle,
-  score,
-  label,
-  color,
-}: {
-  title: string
-  subtitle: string
-  score: number | null
-  label?: string
-  color?: string
-}) {
-  if (score == null) {
-    return (
-      <div className="py-2.5 border-b border-[#15151f] last:border-0 opacity-60">
-        <div className="flex items-center justify-between gap-3">
-          <span className="text-xs font-mono font-semibold uppercase tracking-wider text-[#888]">{title}</span>
-          <span className="text-[10px] font-mono text-[#f59e0b]">awaiting data</span>
-        </div>
-        <div className="mt-1.5 h-[18px] rounded-full bg-[#111120] border border-[#1a1a2e]" />
-        <div className="text-[10px] text-[#555] font-mono mt-1">{subtitle}</div>
-      </div>
-    )
-  }
+function Pillar({ name, href, weight, inputs, score }: { name: string; href: string; weight: string; inputs: string; score: number | null }) {
   return (
-    <div className="py-2.5 border-b border-[#15151f] last:border-0">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-xs font-mono font-semibold uppercase tracking-wider text-[#bbb]">{title}</span>
-        <div className="flex items-center gap-2">
-          <span className="text-xl font-mono font-bold leading-none" style={{ color }}>
-            {Math.round(score)}
-          </span>
-          {label && color && <LabelChip label={label} color={color} />}
-        </div>
-      </div>
-      <div className="mt-1">
-        <BandScale score={score} />
-      </div>
-      <div className="text-[10px] text-[#555] font-mono">{subtitle}</div>
+    <div className="flex flex-col items-center text-center">
+      <h3 className="font-(family-name:--font-display) text-lg font-bold text-white">
+        <Link href={href} className="underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-white">{name}</Link>
+      </h3>
+      <ScoreDial score={score} name={`${name} score`} className="mt-3 max-w-[190px]" />
+      <p className="mt-3 max-w-[26ch] text-[13px] leading-snug text-white/80">{weight}<br />{inputs}</p>
     </div>
   )
 }
 
+/** Buy or sell: the overall score, and the three it is made of. */
 export function SignalSummaryPanel({ taScore, fundamentalScore, overallScore, onChainScore }: Props) {
+  const onChain = !overallScore || overallScore.hasOnChain
+  const zone = overallScore && scoreLabel(overallScore.totalScore).label
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-[5fr_7fr] gap-8 items-center">
-      {/* ── Overall: the decision number ── */}
-      <div className="flex flex-col justify-center lg:border-r lg:border-[#15151f] lg:pr-8">
-        <div className="text-[10px] font-mono uppercase tracking-[0.2em] text-[#666] mb-3">
-          Overall Conviction
+    <Tile tone="ember">
+      <div className="grid items-center gap-x-10 gap-y-10 xl:grid-cols-[4fr_7fr]">
+        <div className="flex flex-col items-center gap-x-8 gap-y-4 text-center md:flex-row md:text-left xl:flex-col xl:text-center">
+          <ScoreDial score={overallScore?.totalScore ?? null} name="Overall score" className="max-w-[320px]" />
+          <p className="max-w-[46ch] text-[15px] leading-relaxed text-white/90">{zone ? MEANING[zone] : 'Working out the score.'}</p>
         </div>
-        {overallScore ? (
-          <>
-            <div className="flex items-end gap-4 flex-wrap">
-              <span
-                className="text-6xl font-mono font-bold leading-none"
-                style={{ color: overallScore.color }}
-              >
-                {Math.round(overallScore.totalScore)}
-              </span>
-              <div className="pb-1">
-                <LabelChip label={overallScore.label} color={overallScore.color} large />
-              </div>
-            </div>
-            <div className="mt-4">
-              <BandScale score={overallScore.totalScore} height={10} />
-              <div className="flex justify-between text-[9px] font-mono uppercase tracking-widest text-[#555] mt-0.5">
-                <span className="text-[#22c55e]">Strong Buy</span>
-                <span>Neutral</span>
-                <span className="text-[#ef4444]">Strong Sell</span>
-              </div>
-            </div>
-            <div className="text-[10px] text-[#555] font-mono mt-3">
-              {overallScore.hasOnChain
-                ? 'On-chain 40% · Technical 30% · Fundamental 30%'
-                : 'TA 55% + Fund 45% — on-chain unavailable, blend reweighted'}
-            </div>
-          </>
-        ) : (
-          <div className="h-[140px] flex items-center justify-center rounded-lg bg-[#111120] border border-[#1a1a2e]">
-            <span className="text-[#555] text-xs font-mono animate-pulse">awaiting data</span>
-          </div>
-        )}
+        <div className="grid gap-x-6 gap-y-8 border-white/15 max-xl:border-t max-xl:pt-8 sm:grid-cols-3 xl:border-l xl:pl-10">
+          <Pillar name="On-chain" href="/bitcoin/on-chain" weight={onChain ? '40% of the score' : 'Left out: no figures'} inputs="What holders paid, and where the price sits in past cycles" score={onChainScore?.totalScore ?? null} />
+          <Pillar name="Technical" href="/bitcoin/technical" weight={onChain ? '30% of the score' : '55% of the score'} inputs="8 inputs: momentum, averages and cycle tools" score={taScore?.totalScore ?? null} />
+          <Pillar
+            name="Fundamental"
+            href="/bitcoin/fundamental"
+            weight={onChain ? '30% of the score' : '45% of the score'}
+            inputs={fundamentalScore && fundamentalScore.indicatorCount < 9 ? `${fundamentalScore.indicatorCount} of 9 inputs loaded: mood, futures and the economy` : '9 inputs: mood, futures and the economy'}
+            score={fundamentalScore?.totalScore ?? null}
+          />
+        </div>
       </div>
-
-      {/* ── Pillars ── */}
-      <div>
-        <PillarRow
-          title="On-Chain"
-          subtitle={onChainScore ? `${onChainScore.indicatorCount} indicators · NUPL, MVRV, Mayer, 200w MA` : 'needs full daily history (NUPL, MVRV, Mayer, 200w MA)'}
-          score={onChainScore?.totalScore ?? null}
-          label={onChainScore?.label}
-          color={onChainScore?.color}
-        />
-        <PillarRow
-          title="Technical"
-          subtitle="8 indicators · RSI, MACD, Pi Cycle, 200d SMA, dominance"
-          score={taScore?.totalScore ?? null}
-          label={taScore?.label}
-          color={taScore?.color}
-        />
-        <PillarRow
-          title="Fundamental"
-          subtitle={
-            fundamentalScore
-              ? `${fundamentalScore.indicatorCount} of 9 indicators · sentiment, leverage, macro`
-              : 'needs Fear & Greed + futures data'
-          }
-          score={fundamentalScore?.totalScore ?? null}
-          label={fundamentalScore?.label}
-          color={fundamentalScore?.color}
-        />
-      </div>
-    </div>
+      <p className="mt-8 text-xs text-white/70">0 is a strong buy and 100 a strong sell. The score follows fixed rules, worked out from daily prices.</p>
+    </Tile>
   )
 }

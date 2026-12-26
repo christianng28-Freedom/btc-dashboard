@@ -1,161 +1,123 @@
 'use client'
 import { useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { suggestAllocation, comparePosition } from '@/lib/calc/allocation'
-import type { PositionJournal } from '@/app/api/position/route'
+import { buttonClass, fieldClass, Figure } from '@/components/home/ui'
+import { Tile } from '@/components/look/tiles'
+import { useStoredState } from '@/hooks/useStoredState'
+import { comparePosition, suggestAllocation } from '@/lib/calc/allocation'
 
 /**
- * Closes the loop from signal to position: conviction score → Kelly-derived
- * allocation band → comparison against the user's actual logged position.
- * Assumptions are always visible — this is a model, not advice.
+ * From the score to a position: the overall score sets a Kelly-based range,
+ * and the visitor's own holding is placed against it. The assumptions are
+ * always on show.
  */
 
-interface Props {
-  overallScore: number | null
-  tenYearYield?: number | null
+const VERDICT = {
+  'in-band': 'Within the range',
+  overweight: 'More than the range',
+  underweight: 'Less than the range',
+} as const
+
+interface Position {
+  btcUsd: number
+  totalPortfolioUsd: number
 }
 
-const VERDICT_STYLE: Record<string, { color: string; text: string }> = {
-  'in-band': { color: '#22c55e', text: 'IN BAND' },
-  overweight: { color: '#f87171', text: 'OVERWEIGHT vs model' },
-  underweight: { color: '#3b82f6', text: 'UNDERWEIGHT vs model' },
+function parsePosition(raw: unknown): Position | null {
+  const p = raw as Partial<Position> | null
+  if (typeof p?.btcUsd !== 'number' || typeof p.totalPortfolioUsd !== 'number') return null
+  const { btcUsd, totalPortfolioUsd } = p
+  // Written so that NaN fails too
+  if (!(btcUsd >= 0 && totalPortfolioUsd > 0 && btcUsd <= totalPortfolioUsd)) return null
+  return { btcUsd, totalPortfolioUsd }
 }
 
-async function fetchPosition(): Promise<PositionJournal | null> {
-  const res = await fetch('/api/position')
-  if (!res.ok) throw new Error(`Position fetch failed: ${res.status}`)
-  const json = (await res.json()) as { position: PositionJournal | null }
-  return json.position
-}
-
-export function AllocationPanel({ overallScore, tenYearYield }: Props) {
-  const queryClient = useQueryClient()
-  const { data: position } = useQuery({ queryKey: ['position'], queryFn: fetchPosition })
+export function AllocationPanel({ overallScore, tenYearYield }: { overallScore: number | null; tenYearYield?: number | null }) {
+  const [position, setPosition] = useStoredState<Position | null>('btc-position', parsePosition, null)
   const [editing, setEditing] = useState(false)
   const [btcUsd, setBtcUsd] = useState('')
   const [totalUsd, setTotalUsd] = useState('')
   const [saveError, setSaveError] = useState<string | null>(null)
 
   if (overallScore == null) {
-    return (
-      <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-lg px-4 py-3">
-        <span className="text-xs font-mono text-[#666]">
-          Allocation guidance unavailable — overall conviction score has not computed
-        </span>
-      </div>
-    )
+    return <Tile tone="gold"><p className="text-sm text-white/85">This needs the overall score, which has not loaded yet.</p></Tile>
   }
 
-  const suggestion = suggestAllocation({ convictionScore: overallScore, riskFreeRatePct: tenYearYield })
-  const currentPct =
-    position && position.totalPortfolioUsd > 0 ? (position.btcUsd / position.totalPortfolioUsd) * 100 : null
-  const verdict = currentPct != null ? comparePosition(currentPct, suggestion) : null
+  const range = suggestAllocation({ convictionScore: overallScore, riskFreeRatePct: tenYearYield })
+  const [least, most] = [range.suggestedMinPct, range.suggestedMaxPct]
+  const mine = position ? (position.btcUsd / position.totalPortfolioUsd) * 100 : null
+  const { conviction, expectedReturnPct, volatilityPct, riskFreeRatePct } = range.assumptions
 
-  const save = async () => {
+  const save = () => {
+    const next = parsePosition({ btcUsd: parseFloat(btcUsd), totalPortfolioUsd: parseFloat(totalUsd) })
+    if (!next) return setSaveError('Enter a portfolio total above zero, and a Bitcoin value no larger than it.')
+    if (!setPosition(next)) return setSaveError('This browser is blocking saved data.')
     setSaveError(null)
-    const btc = parseFloat(btcUsd)
-    const total = parseFloat(totalUsd)
-    const res = await fetch('/api/position', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ btcUsd: btc, totalPortfolioUsd: total }),
-    })
-    if (!res.ok) {
-      const body = (await res.json().catch(() => null)) as { error?: string } | null
-      setSaveError(body?.error ?? `Save failed (${res.status})`)
-      return
-    }
     setEditing(false)
-    await queryClient.invalidateQueries({ queryKey: ['position'] })
   }
 
   return (
-    <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-lg px-5 py-4 space-y-3">
-      <div className="flex items-center justify-between flex-wrap gap-2">
-        <span className="text-xs uppercase tracking-widest text-[#666] font-mono">Position vs Model</span>
-        {verdict && (
-          <span
-            className="text-[10px] font-mono font-bold px-2 py-0.5 rounded"
-            style={{
-              color: VERDICT_STYLE[verdict].color,
-              backgroundColor: `${VERDICT_STYLE[verdict].color}18`,
-              border: `1px solid ${VERDICT_STYLE[verdict].color}40`,
-            }}
-          >
-            {VERDICT_STYLE[verdict].text}
-          </span>
-        )}
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div>
-          <div className="text-[10px] text-[#666] font-mono uppercase">Model band (¼–½ Kelly)</div>
-          <div className="text-lg font-mono font-bold text-[#e0e0e0]">
-            {suggestion.suggestedMinPct.toFixed(0)}–{suggestion.suggestedMaxPct.toFixed(0)}%
-          </div>
-          <div className="text-[10px] text-[#555] font-mono">of portfolio in BTC</div>
-        </div>
-        <div>
-          <div className="text-[10px] text-[#666] font-mono uppercase">Your allocation</div>
-          {currentPct != null ? (
-            <div className="text-lg font-mono font-bold" style={{ color: verdict ? VERDICT_STYLE[verdict].color : '#e0e0e0' }}>
-              {currentPct.toFixed(1)}%
-            </div>
-          ) : (
-            <div className="text-sm font-mono text-[#666] mt-1">not logged</div>
-          )}
+    <Tile tone="gold">
+      <div className="flex flex-wrap items-end justify-between gap-x-10 gap-y-4">
+        <Figure big heading label="Bitcoin as a share of a portfolio" value={`${least.toFixed(0)} to ${most.toFixed(0)}%`} detail="A quarter to a half of what the Kelly formula gives for today’s score" />
+        <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
+          <Figure label="You hold" value={mine == null ? 'Not entered' : `${mine.toFixed(1)}%`} detail={mine == null ? undefined : VERDICT[comparePosition(mine, range)]} />
           <button
             onClick={() => {
               setEditing((e) => !e)
+              setSaveError(null)
               if (position) {
                 setBtcUsd(String(position.btcUsd))
                 setTotalUsd(String(position.totalPortfolioUsd))
               }
             }}
-            className="text-[10px] font-mono text-[#3b82f6] hover:text-[#60a5fa] mt-0.5"
+            className={buttonClass}
           >
-            {editing ? 'cancel' : position ? 'update position' : 'log position'}
+            {editing ? 'Cancel' : position ? 'Change' : 'Enter what you hold'}
           </button>
-        </div>
-        <div>
-          <div className="text-[10px] text-[#666] font-mono uppercase">Model assumptions</div>
-          <div className="text-[10px] text-[#888] font-mono mt-1 leading-relaxed">
-            conviction {suggestion.assumptions.conviction.toFixed(0)} → E[r] {suggestion.assumptions.expectedReturnPct.toFixed(0)}%,
-            vol {suggestion.assumptions.volatilityPct.toFixed(0)}%, rf {suggestion.assumptions.riskFreeRatePct.toFixed(1)}%.
-            Full Kelly {suggestion.fullKellyPct.toFixed(0)}%. Model output, not advice.
-          </div>
         </div>
       </div>
 
       {editing && (
-        <div className="flex items-end gap-3 flex-wrap border-t border-[#1a1a2e] pt-3">
-          <label className="text-[10px] font-mono text-[#666]">
-            BTC value (USD)
-            <input
-              type="number"
-              value={btcUsd}
-              onChange={(e) => setBtcUsd(e.target.value)}
-              className="block bg-[#111120] border border-[#2a2a3e] rounded px-2 py-1 text-xs font-mono text-[#e0e0e0] w-36 mt-1"
-            />
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            save()
+          }}
+          className="mt-5 flex flex-wrap items-end gap-3"
+        >
+          <label className="text-[13px] text-white/85">
+            Value of your Bitcoin (US$)
+            <input type="number" inputMode="decimal" min="0" value={btcUsd} onChange={(e) => setBtcUsd(e.target.value)} className={`${fieldClass} mt-1 block w-44`} />
           </label>
-          <label className="text-[10px] font-mono text-[#666]">
-            Total portfolio (USD)
-            <input
-              type="number"
-              value={totalUsd}
-              onChange={(e) => setTotalUsd(e.target.value)}
-              className="block bg-[#111120] border border-[#2a2a3e] rounded px-2 py-1 text-xs font-mono text-[#e0e0e0] w-36 mt-1"
-            />
+          <label className="text-[13px] text-white/85">
+            Whole portfolio (US$)
+            <input type="number" inputMode="decimal" min="0" value={totalUsd} onChange={(e) => setTotalUsd(e.target.value)} className={`${fieldClass} mt-1 block w-44`} />
           </label>
-          <button
-            onClick={save}
-            className="text-xs font-mono px-3 py-1.5 rounded border border-[#22c55e] text-[#22c55e] hover:bg-[#22c55e15]"
-          >
-            Save
-          </button>
-          {saveError && <span className="text-[10px] font-mono text-[#ef4444]">{saveError}</span>}
-        </div>
+          <button type="submit" className={buttonClass}>Save</button>
+          {saveError && <p role="alert" className="text-sm text-serious">▲ {saveError}</p>}
+        </form>
       )}
-    </div>
+
+      {/* The range on a line from none to all of a portfolio */}
+      <div className="mt-7 mb-1" role="img" aria-label={`Range ${least.toFixed(0)} to ${most.toFixed(0)}%${mine == null ? '' : `, you hold ${mine.toFixed(1)}%`}`}>
+        <div className="relative h-4 rounded-full bg-black/25">
+          <div className="absolute inset-y-0 rounded-full bg-linear-to-r from-[#ffb14d] to-[#ffd68f]" style={{ left: `${least}%`, width: `${Math.max(1, most - least)}%` }} />
+          {mine != null && (
+            <div className="absolute -top-2 h-8 w-1 -translate-x-1/2 rounded-full bg-white shadow-[0_0_14px_rgba(255,255,255,0.7)]" style={{ left: `${mine}%` }}>
+              <span className={`absolute -top-6 text-[13px] font-semibold whitespace-nowrap text-white ${mine > 85 ? 'right-0' : mine < 8 ? 'left-0' : 'left-1/2 -translate-x-1/2'}`}>You</span>
+            </div>
+          )}
+        </div>
+        <div className="mt-2 flex justify-between text-xs text-white/70 tabular-nums"><span>0%</span><span>25%</span><span>50%</span><span>75%</span><span>100%</span></div>
+      </div>
+
+      <p className="mt-4 text-[13px] leading-relaxed text-white/80">
+        A score of {conviction.toFixed(0)} is taken to mean a {expectedReturnPct.toFixed(0)}% yearly return, with {volatilityPct.toFixed(0)}% volatility and {riskFreeRatePct.toFixed(1)}% on safe money.
+        The full formula gives {range.fullKellyPct.toFixed(0)}%, which is too much for something this volatile. This is a model, not advice.
+      </p>
+      <p className="mt-1.5 text-xs leading-relaxed text-white/70">
+        The home page&apos;s example mix is a fixed table for a whole portfolio, so its Bitcoin share is lower. What you enter is saved in this browser only.
+      </p>
+    </Tile>
   )
 }

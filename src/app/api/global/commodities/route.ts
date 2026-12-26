@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server'
 import { fetchStooqDaily } from '@/lib/api/stooq'
 import { fetchFREDSeries } from '@/lib/api/fred'
 import { fetchKlines } from '@/lib/api/binance'
-import { fetchYahooFinanceDaily } from '@/lib/api/yahoo-finance'
+import { loadYahooLong } from '@/lib/server/market-series'
+import { thin } from '@/lib/calc/series-stats'
 import type { CommodityPrice } from '@/lib/types'
 
 export type DataPoint = { date: string; value: number }
@@ -77,7 +78,7 @@ function buildCommodity(
     change1d: pct(price, prev1d),
     change1m: pct(price, val1m),
     change1y: pct(price, val1y),
-    history: sorted.filter((p) => p.date >= d1yStr),
+    history: thin(sorted),
     lastUpdated: latest.date,
   }
 }
@@ -115,47 +116,34 @@ export async function GET() {
       return d.toISOString().slice(0, 10)
     })()
 
-    const [
-      goldR, silverR, platR,
-      wtiStooqR, brentStooqR, ngStooqR, copperStooqR, lumberStooqR,
-      btcR,
-      goldYahooR, silverYahooR, platYahooR,
-      wtiFredR, brentFredR, ngFredR, copperFredR, lumberYahooR,
-      btcYahooR,
-      wtiYahooR, brentYahooR, ngYahooR, copperYahooR,
-    ] =
-      await Promise.allSettled([
-        fetchStooqDaily('xauusd'),
-        fetchStooqDaily('xagusd'),
-        fetchStooqDaily('xptusd'),
-        // NOTE: Stooq removed CSV access for .f futures (404 since ~2026) —
-        // kept as first candidate in case access returns; FRED/Yahoo cover them
-        fetchStooqDaily('cl.f'),
-        fetchStooqDaily('bz.f'),
-        fetchStooqDaily('ng.f'),
-        fetchStooqDaily('hg.f'),
-        fetchStooqDaily('ls.f'),
-        fetchKlines('BTCUSDT', '1d', 400),
-        // Yahoo Finance fallbacks for precious metals
-        fetchYahooFinanceDaily('GC=F', '5y', 3600),   // Gold futures USD/troy oz
-        fetchYahooFinanceDaily('SI=F', '5y', 3600),   // Silver futures USD/troy oz
-        fetchYahooFinanceDaily('PL=F', '5y', 3600),   // Platinum futures USD/troy oz
-        // FRED fallbacks for energy & industrial
-        fetchFREDSeries('DCOILWTICO',   startStr, 3600),
-        fetchFREDSeries('DCOILBRENTEU', startStr, 3600),
-        fetchFREDSeries('DHHNGSP',      startStr, 3600),   // Henry Hub daily
-        fetchFREDSeries('PCOPPUSDM',    startStr, 86400),
-        // LBR=F is the current CME lumber contract (LBS=F was delisted May 2023
-        // — Yahoo still serves its dead history, which is how a 2023 price
-        // ended up on the dashboard)
-        fetchYahooFinanceDaily('LBR=F', '5y', 3600),
-        // Yahoo Finance fallback for BTC (used when Binance is geo-blocked)
-        fetchYahooFinanceDaily('BTC-USD', '2y', 3600),
-        // Yahoo Finance fallbacks for energy & copper
-        fetchYahooFinanceDaily('CL=F', '5y', 3600),
-        fetchYahooFinanceDaily('BZ=F', '5y', 3600),
-        fetchYahooFinanceDaily('NG=F', '5y', 3600),
-        fetchYahooFinanceDaily('HG=F', '5y', 3600),
+    // Futures prices from the shared Yahoo loader, so gold, WTI and copper match
+    // the home page. The backup source is only asked when Yahoo has nothing.
+    const priced = async (ticker: string, backup?: () => Promise<Map<string, number>>): Promise<DataPoint[]> => {
+      try {
+        return await loadYahooLong(ticker)
+      } catch (err) {
+        if (!backup) return []
+        console.warn(`[/api/global/commodities] ${ticker} failed, using backup:`, err instanceof Error ? err.message : err)
+        return backup().then(mapToSorted).catch(() => [])
+      }
+    }
+    // PCOPPUSDM is USD per metric ton; convert to USD/lb
+    const copperBackup = async () =>
+      new Map([...(await fetchFREDSeries('PCOPPUSDM', startStr, 86400))].map(([d, v]) => [d, v / 2204.623]))
+
+    const [goldArr, silverArr, platArr, wtiArr, brentArr, ngArr, copperArr, lumberArr, btcR, btcYahoo] =
+      await Promise.all([
+        priced('GC=F', () => fetchStooqDaily('xauusd')),
+        priced('SI=F', () => fetchStooqDaily('xagusd')),
+        priced('PL=F', () => fetchStooqDaily('xptusd')),
+        priced('CL=F', () => fetchFREDSeries('DCOILWTICO', startStr, 3600)),
+        priced('BZ=F', () => fetchFREDSeries('DCOILBRENTEU', startStr, 3600)),
+        priced('NG=F', () => fetchFREDSeries('DHHNGSP', startStr, 3600)),
+        priced('HG=F', copperBackup),
+        // LBR=F is the current lumber contract; LBS=F was delisted in May 2023
+        priced('LBR=F'),
+        fetchKlines('BTCUSDT', '1d', 400).catch(() => []), // used when Yahoo has nothing
+        priced('BTC-USD'),
       ])
 
     let ppiArr: DataPoint[] = []
@@ -163,65 +151,20 @@ export async function GET() {
       ppiArr = mapToSorted(await fetchFREDSeries('PPIACO', startStr, 86400))
     } catch { /* fall through with empty array */ }
 
-    const g = (r: PromiseSettledResult<Map<string, number>>) =>
-      r.status === 'fulfilled' ? mapToSorted(r.value) : []
-
-    // Pick the candidate whose data is FRESHEST, not merely the first that
-    // returned something. A "successful" fetch of a delisted series (e.g.
-    // Stooq/Yahoo still serving a dead futures contract's old history) must
-    // not shadow a live source — this is exactly how the lumber card got
-    // frozen at a May-2023 price.
-    type Candidate = {
-      r: PromiseSettledResult<Map<string, number>>
-      transform?: (v: number) => number
-    }
-    const freshest = (...candidates: Candidate[]): DataPoint[] => {
-      let best: DataPoint[] = []
-      for (const { r, transform } of candidates) {
-        let arr = g(r)
-        if (transform) arr = arr.map((p) => ({ ...p, value: transform(p.value) }))
-        if (arr.length === 0) continue
-        if (best.length === 0 || arr[arr.length - 1].date > best[best.length - 1].date) {
-          best = arr
-        }
-      }
-      return best
-    }
-
-    const goldArr   = freshest({ r: goldR },   { r: goldYahooR })
-    const silverArr = freshest({ r: silverR }, { r: silverYahooR })
-    const platArr   = freshest({ r: platR },   { r: platYahooR })
-    const wtiArr    = freshest({ r: wtiStooqR },   { r: wtiFredR },   { r: wtiYahooR })
-    const brentArr  = freshest({ r: brentStooqR }, { r: brentFredR }, { r: brentYahooR })
-    const ngArr     = freshest({ r: ngStooqR },    { r: ngFredR },    { r: ngYahooR })
-    // PCOPPUSDM is USD/metric ton → convert to USD/lb (/2204.623)
-    const copperArr = freshest(
-      { r: copperStooqR },
-      { r: copperFredR, transform: (v) => v / 2204.623 },
-      { r: copperYahooR },
-    )
-    const lumberArr = freshest({ r: lumberStooqR }, { r: lumberYahooR })
-
-    const btcFromBinance: DataPoint[] =
-      btcR.status === 'fulfilled'
-        ? btcR.value.map((k) => ({
-            date: new Date(k.openTime).toISOString().slice(0, 10),
-            value: parseFloat(k.close),
-          }))
-        : []
+    const btcFromBinance: DataPoint[] = btcR.map((k) => ({
+      date: new Date(k.openTime).toISOString().slice(0, 10),
+      value: parseFloat(k.close),
+    }))
 
     const btcHistory: DataPoint[] =
-      btcFromBinance.length > 0
-        ? btcFromBinance
-        : g(btcYahooR)
+      btcYahoo.length > 0
+        ? btcYahoo
+        : btcFromBinance
 
-    // Gold/Silver ratio (last 2 years)
+    // Gold/Silver ratio
     const silverMap = new Map(silverArr.map((p) => [p.date, p.value]))
-    const cutoff2y = (() => {
-      const d = new Date(); d.setFullYear(d.getFullYear() - 2); return d.toISOString().slice(0, 10)
-    })()
     const goldSilverRatio: DataPoint[] = goldArr
-      .filter((p) => p.date >= cutoff2y && (silverMap.get(p.date) ?? 0) > 0)
+      .filter((p) => (silverMap.get(p.date) ?? 0) > 0)
       .map((p) => ({ date: p.date, value: Math.round((p.value / silverMap.get(p.date)!) * 100) / 100 }))
 
     // 90d correlation of log returns (gold vs BTC)
@@ -243,19 +186,19 @@ export async function GET() {
 
     const body: CommoditiesData = {
       metals: {
-        gold:     buildCommodity(goldArr,   'Gold',     'XAUUSD', 'USD/troy oz'),
-        silver:   buildCommodity(silverArr, 'Silver',   'XAGUSD', 'USD/troy oz'),
-        platinum: buildCommodity(platArr,   'Platinum', 'XPTUSD', 'USD/troy oz'),
-        goldSilverRatio,
+        gold:     buildCommodity(goldArr,   'Gold',     'GC=F', 'USD/troy oz'),
+        silver:   buildCommodity(silverArr, 'Silver',   'SI=F', 'USD/troy oz'),
+        platinum: buildCommodity(platArr,   'Platinum', 'PL=F', 'USD/troy oz'),
+        goldSilverRatio: thin(goldSilverRatio),
       },
       energy: {
-        wti:        buildCommodity(wtiArr,   'WTI Crude',   'CL.F', 'USD/bbl'),
-        brent:      buildCommodity(brentArr, 'Brent Crude', 'BZ.F', 'USD/bbl'),
-        naturalGas: buildCommodity(ngArr,    'Natural Gas', 'NG.F', 'USD/MMBtu'),
+        wti:        buildCommodity(wtiArr,   'WTI Crude',   'CL=F', 'USD/bbl'),
+        brent:      buildCommodity(brentArr, 'Brent Crude', 'BZ=F', 'USD/bbl'),
+        naturalGas: buildCommodity(ngArr,    'Natural Gas', 'NG=F', 'USD/MMBtu'),
       },
       industrial: {
-        copper: buildCommodity(copperArr, 'Copper', 'HG.F', 'USD/lb'),
-        lumber: buildCommodity(lumberArr, 'Lumber', 'LS.F', 'USD/MBF'),
+        copper: buildCommodity(copperArr, 'Copper', 'HG=F', 'USD/lb'),
+        lumber: buildCommodity(lumberArr, 'Lumber', 'LBR=F', 'USD/MBF'),
       },
       ppiCommodities: {
         index:  ppiArr,
@@ -266,12 +209,12 @@ export async function GET() {
           date:  latestPpi?.date  ?? '',
         },
       },
-      btcHistory,
+      btcHistory: thin(btcHistory),
       correlation90d,
     }
 
     return NextResponse.json(body, {
-      headers: { 'Cache-Control': 's-maxage=3600, stale-while-revalidate=7200' },
+      headers: { 'Cache-Control': 's-maxage=300, stale-while-revalidate=600' },
     })
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 })

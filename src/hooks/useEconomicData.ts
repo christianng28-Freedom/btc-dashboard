@@ -1,3 +1,4 @@
+import { apiPath } from '@/lib/api-path'
 import { useQuery } from '@tanstack/react-query'
 import type { EconomicData } from '@/app/api/global/economic/route'
 
@@ -5,7 +6,7 @@ export function useEconomicData() {
   return useQuery<EconomicData>({
     queryKey: ['economic-data'],
     queryFn: async () => {
-      const res = await fetch('/api/global/economic')
+      const res = await fetch(apiPath('/api/global/economic'))
       if (!res.ok) throw new Error('Failed to fetch economic data')
       return res.json() as Promise<EconomicData>
     },

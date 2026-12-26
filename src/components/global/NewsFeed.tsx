@@ -1,5 +1,6 @@
 'use client'
 
+import { apiPath } from '@/lib/api-path'
 import { useQuery } from '@tanstack/react-query'
 import type { NewsItem } from '@/app/api/news/route'
 
@@ -31,7 +32,7 @@ interface Props {
 export function NewsFeed({ maxItems = 8, compact = false, className = '' }: Props) {
   const { data, isLoading, isError } = useQuery<NewsResponse>({
     queryKey: ['btc-news'],
-    queryFn: () => fetch('/api/news').then((r) => r.json()),
+    queryFn: () => fetch(apiPath('/api/news')).then((r) => r.json()),
     staleTime: 1000 * 60 * 5,
     refetchInterval: 1000 * 60 * 5,
   })

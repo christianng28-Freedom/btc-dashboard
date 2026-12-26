@@ -1,8 +1,9 @@
+import { apiPath } from '@/lib/api-path'
 import { useQuery } from '@tanstack/react-query'
 import type { MarketCapData } from '@/app/api/market-cap/route'
 
 async function fetchMarketCapData(): Promise<MarketCapData> {
-  const res = await fetch('/api/market-cap')
+  const res = await fetch(apiPath('/api/market-cap'))
   if (!res.ok) throw new Error('Failed to fetch market cap data')
   return res.json() as Promise<MarketCapData>
 }

@@ -1,4 +1,5 @@
 'use client'
+import { apiPath } from '@/lib/api-path'
 import { useQuery } from '@tanstack/react-query'
 import { useWebSocket } from './useWebSocket'
 import type { PriceData } from '@/lib/types'
@@ -13,7 +14,7 @@ interface ApiPriceResponse {
 }
 
 async function fetchPrice(): Promise<ApiPriceResponse> {
-  const res = await fetch('/api/price')
+  const res = await fetch(apiPath('/api/price'))
   if (!res.ok) throw new Error(`Price fetch failed: ${res.status}`)
   return res.json() as Promise<ApiPriceResponse>
 }

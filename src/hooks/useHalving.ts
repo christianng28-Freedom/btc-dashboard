@@ -1,3 +1,4 @@
+import { apiPath } from '@/lib/api-path'
 import { useQuery } from '@tanstack/react-query'
 
 export interface HalvingData {
@@ -10,7 +11,7 @@ export interface HalvingData {
 }
 
 async function fetchHalving(): Promise<HalvingData> {
-  const res = await fetch('/api/halving')
+  const res = await fetch(apiPath('/api/halving'))
   if (!res.ok) throw new Error('Failed to fetch halving data')
   return res.json() as Promise<HalvingData>
 }

@@ -32,9 +32,7 @@ import {
  *
  * This is THE single source of truth for the conviction scores: computed
  * server-side, from pinned daily candles, with every upstream source's
- * health reported explicitly. The dashboard UI and every analyst agent
- * consume this same structure — no silent divergence between what the user
- * sees and what the agents reason about.
+ * health reported explicitly.
  */
 
 export interface SourceStatus {

@@ -13,7 +13,7 @@ export interface NuplDataPoint {
   time: number   // Unix seconds
   price: number
   nupl: number
-  mvrv: number   // CapMrktCurUSD / CapRealUSD
+  mvrv: number   // market cap / realised cap
   phase: NuplPhase
 }
 
@@ -28,8 +28,7 @@ function getPhase(nupl: number): NuplPhase {
 interface CmRow {
   asset: string
   time: string
-  CapMrktCurUSD?: string | null
-  CapRealUSD?: string | null
+  CapMVRVCur?: string | null
   PriceUSD?: string | null
 }
 
@@ -47,7 +46,7 @@ export async function GET() {
     do {
       const url = new URL(`${CM_BASE}/timeseries/asset-metrics`)
       url.searchParams.set('assets', 'btc')
-      url.searchParams.set('metrics', 'CapRealUSD,CapMrktCurUSD,PriceUSD')
+      url.searchParams.set('metrics', 'CapMVRVCur,PriceUSD')
       url.searchParams.set('frequency', '1d')
       url.searchParams.set('start_time', '2011-01-01')
       url.searchParams.set('page_size', '10000')
@@ -59,7 +58,7 @@ export async function GET() {
         signal: AbortSignal.timeout(15000),
         next: { revalidate: 21600 }, // 6 hours
       })
-      // 403 = community key blocked; return empty gracefully so the score uses neutral defaults
+      // 403 = community key blocked; return empty gracefully so the score leaves NUPL and MVRV out
       if (res.status === 403) {
         return NextResponse.json(
           { data: [] },
@@ -77,16 +76,15 @@ export async function GET() {
     const points: NuplDataPoint[] = allRows
       .filter(
         (d) =>
-          d.CapMrktCurUSD != null &&
-          d.CapRealUSD != null &&
+          d.CapMVRVCur != null &&
           d.PriceUSD != null
       )
       .map((d) => {
-        const mcap  = parseFloat(d.CapMrktCurUSD!)
-        const rcap  = parseFloat(d.CapRealUSD!)
         const price = parseFloat(d.PriceUSD!)
-        const nupl  = mcap > 0 ? (mcap - rcap) / mcap : 0
-        const mvrv  = rcap > 0 ? mcap / rcap : 1
+        const mvrv  = parseFloat(d.CapMVRVCur!)
+        // (market cap - realised cap) / market cap is the same as 1 - 1 / MVRV.
+        // Realised cap itself is a paid CoinMetrics metric; the ratio is free.
+        const nupl  = mvrv > 0 ? 1 - 1 / mvrv : 0
         return {
           time:  Math.floor(new Date(d.time).getTime() / 1000),
           price,

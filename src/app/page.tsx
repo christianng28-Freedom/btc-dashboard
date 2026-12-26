@@ -1,213 +1,195 @@
 'use client'
 
-import Link from 'next/link'
-import { useGlobalOverview } from '@/hooks/useGlobalOverview'
-import { MetricHeatmapStrip, MetricItem } from '@/components/widgets/MetricHeatmapStrip'
-import { KeyMarketsSnapshot } from '@/components/global/KeyMarketsSnapshot'
-import { RiskRegimeBadge } from '@/components/global/RiskRegimeBadge'
-import { MacroCalendar } from '@/components/global/MacroCalendar'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useMarketHistory } from '@/hooks/useMarketHistory'
+import { useMarkets } from '@/hooks/useMarkets'
+import { usePrice } from '@/hooks/usePrice'
+import { useMounted } from '@/hooks/useStoredState'
+import { composeRead, type ReadInput } from '@/lib/calc/market-read'
+import { deriveMoves, formatMoveSize, INSTRUMENT_BY_ID, type InstrumentId } from '@/lib/markets/instruments'
+import type { MarketsData } from '@/app/api/markets/route'
+import { AlertLevels } from '@/components/home/AlertLevels'
+import { Backdrop, ExampleMix } from '@/components/home/Backdrop'
+import { ClimateMap } from '@/components/home/ClimateMap'
+import { ComingUp } from '@/components/home/ComingUp'
+import { DataSources } from '@/components/home/DataSources'
+import { Economy } from '@/components/home/Economy'
+import { FocusChart } from '@/components/home/FocusChart'
+import { Hero } from '@/components/home/Hero'
+import { MovesTable, type MarketRow } from '@/components/home/MovesTable'
+import { buttonClass, Panel, SectionTitle, Segmented, tileGrid } from '@/components/home/ui'
+import { WeekMap } from '@/components/home/WeekMap'
+import { Footer } from '@/components/look/TabPage'
 
-
-// ── Skeleton helpers ──────────────────────────────────────────────────────────
-
-function SkeletonBlock({ h = 'h-10', className = '' }: { h?: string; className?: string }) {
-  return (
-    <div className={`${h} ${className} bg-[#111120] rounded-lg animate-pulse`} />
-  )
+/** Replace the Bitcoin close with the live price the top bar shows. */
+function withLiveBitcoin(rows: MarketRow[], price: number, dayPct: number): MarketRow[] {
+  if (!(price > 0)) return rows
+  return rows.map((row) => {
+    if (row.inst.id !== 'btc') return row
+    const r = row.snap.range1y
+    const snap = {
+      ...row.snap,
+      last: price,
+      range1y: r && { ...r, low: Math.min(r.low, price), high: Math.max(r.high, price) },
+    }
+    return { inst: row.inst, snap, moves: { ...deriveMoves(row.inst, snap), daySize: dayPct } }
+  })
 }
 
-function MetricStripSkeleton() {
-  return (
-    <div className="flex flex-wrap gap-2">
-      {Array.from({ length: 7 }).map((_, i) => (
-        <SkeletonBlock key={i} h="h-14" className="flex-1 min-w-[90px]" />
-      ))}
-    </div>
-  )
+function buildRead(rows: MarketRow[]) {
+  const input = (id: InstrumentId): ReadInput | null => {
+    const row = rows.find((r) => r.inst.id === id)
+    if (!row || row.moves.weekSize == null || row.moves.timesUsual == null) return null
+    return {
+      size: row.moves.weekSize,
+      sizeText: formatMoveSize(row.inst, Math.abs(row.moves.weekSize)).replace('+', ''),
+      timesUsual: row.moves.timesUsual,
+    }
+  }
+  return composeRead(input('spx'), {
+    hy: input('hy'),
+    vix: input('vix'),
+    real10y: input('real10y'),
+    dxy: input('dxy'),
+  })
 }
 
-function MarketsSkeleton() {
-  return (
-    <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
-      {Array.from({ length: 6 }).map((_, i) => (
-        <SkeletonBlock key={i} h="h-24" />
-      ))}
-    </div>
+function Home({ data }: { data: MarketsData }) {
+  const { price, changePercent } = usePrice()
+  const [now, setNow] = useState(() => new Date())
+  useEffect(() => {
+    const t = setInterval(() => setNow(new Date()), 60_000)
+    return () => clearInterval(t)
+  }, [])
+
+  const closes = useMemo<MarketRow[]>(
+    () =>
+      data.instruments.map((snap) => {
+        const inst = INSTRUMENT_BY_ID[snap.id]
+        return { inst, snap, moves: deriveMoves(inst, snap) }
+      }),
+    [data],
   )
-}
+  const read = useMemo(() => buildRead(closes), [closes])
+  const rows = withLiveBitcoin(closes, price, changePercent)
 
-// ── Section label ─────────────────────────────────────────────────────────────
-
-function SectionLabel({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="flex items-center gap-3 mb-4">
-      <h2 className="text-[10px] font-semibold uppercase tracking-[0.18em] text-[#3a3a52] whitespace-nowrap">
-        {children}
-      </h2>
-      <div className="flex-1 h-px bg-gradient-to-r from-[#1a1a2e] to-transparent" />
-    </div>
+  const history = useMarketHistory()
+  const [picked, setPicked] = useState<InstrumentId | null>(null)
+  const [view, setView] = useState<'Map' | 'Table'>('Map')
+  const detail = useRef<HTMLDivElement>(null)
+  const showDetail = useCallback(() => {
+    const still = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    detail.current?.scrollIntoView({ behavior: still ? 'auto' : 'smooth', block: 'start' })
+  }, [])
+  const pickFromHero = useCallback(
+    (id: InstrumentId) => {
+      setPicked(id)
+      showDetail()
+    },
+    [setPicked, showDetail],
   )
-}
-
-// ── Main page ─────────────────────────────────────────────────────────────────
-
-export default function GlobalOverview() {
-  const { data, isLoading, isError } = useGlobalOverview()
-
-  // Build metric heatmap items from live data
-  const metrics: MetricItem[] = data
-    ? [
-        {
-          label: 'Fed Rate',
-          value: `${data.fedRate.toFixed(2)}%`,
-          rawValue: data.fedRate,
-          change: data.fedRateChange,
-          colorScheme: 'red-green',
-          thresholds: { low: 2, high: 5 },
-          sub: 'DFEDTARL',
-        },
-        {
-          label: 'CPI YoY',
-          value: `${data.cpiYoY.toFixed(1)}%`,
-          rawValue: data.cpiYoY,
-          change: data.cpiYoYChange,
-          colorScheme: 'red-green',
-          thresholds: { low: 2, high: 4 },
-          sub: 'CPIAUCSL',
-        },
-        {
-          label: 'Unemployment',
-          value: `${data.unemployment.toFixed(1)}%`,
-          rawValue: data.unemployment,
-          change: data.unemploymentChange,
-          colorScheme: 'red-green',
-          thresholds: { low: 4.5, high: 6 },
-          sub: 'UNRATE',
-        },
-        {
-          label: 'M2 YoY',
-          value: `${data.m2YoY.toFixed(1)}%`,
-          rawValue: data.m2YoY,
-          change: data.m2YoYChange,
-          colorScheme: 'green-red',
-          thresholds: { low: 0, high: 5 },
-          sub: 'M2SL',
-        },
-        // Series-backed tiles (10Y, DXY, VIX) can fail independently —
-        // omit the tile rather than render a fake 0.00
-        ...(data.tenYearYield != null
-          ? [
-              {
-                label: '10Y Yield',
-                value: `${data.tenYearYield.toFixed(2)}%`,
-                rawValue: data.tenYearYield,
-                change: data.tenYearYieldChange,
-                colorScheme: 'red-green',
-                thresholds: { low: 3, high: 5 },
-                sub: 'DGS10',
-              } as MetricItem,
-            ]
-          : []),
-        ...(data.dxy != null
-          ? [
-              {
-                label: 'DXY',
-                value: data.dxy.toFixed(2),
-                rawValue: data.dxy,
-                change: data.dxyChange,
-                colorScheme: 'neutral',
-                sub: 'DX-Y.NYB',
-              } as MetricItem,
-            ]
-          : []),
-        ...(data.vix != null
-          ? [
-              {
-                label: 'VIX',
-                value: data.vix.toFixed(1),
-                rawValue: data.vix,
-                change: data.vixChange,
-                colorScheme: 'red-green',
-                thresholds: { low: 18, high: 28 },
-                sub: 'VIXCLS',
-              } as MetricItem,
-            ]
-          : []),
-      ]
-    : []
+  // Until the reader picks one, show the market with the most unusual week
+  const top = [...rows].sort((a, b) => (b.moves.timesUsual ?? 0) - (a.moves.timesUsual ?? 0))[0]
+  const focus = rows.find((r) => r.inst.id === picked) ?? top
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-8">
-      {/* Page header */}
-      <div className="flex items-end justify-between border-b border-[#13131f] pb-6">
-        <div>
-          <p className="text-[10px] font-semibold uppercase tracking-[0.2em] text-[#3a3a52] mb-1.5">
-            BTC Command
-          </p>
-          <h1 className="text-3xl font-bold tracking-tight text-[#e8e8f0]">Global Overview</h1>
-          <p className="text-sm text-[#44445a] mt-1">Multi-asset macro snapshot</p>
-        </div>
-        {data && (
-          <div className="text-[10px] font-mono text-[#333344] text-right">
-            <div className="text-[#3a3a52]">FRED · Yahoo · Stooq · CoinGecko</div>
-            <div className="mt-1 text-[#2a2a3a]">Refreshes every 30 min</div>
-          </div>
-        )}
-      </div>
-
-      {/* Macro Metric Heatmap Strip */}
-      <section>
-        <SectionLabel>Macro Snapshot</SectionLabel>
-        {isLoading && <MetricStripSkeleton />}
-        {isError && (
-          <div className="text-xs text-[#ef4444] font-mono py-3">
-            Failed to load macro data — the overview API returned an error. See server logs
-            for the failing source (FRED, Yahoo, or CoinGecko).
-          </div>
-        )}
-        {data && data.degraded?.length > 0 && (
-          <div className="text-[10px] text-[#f59e0b] font-mono mb-2 flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#f59e0b] flex-shrink-0" />
-            Partial data — {data.degraded.join(', ')} unavailable this refresh
-          </div>
-        )}
-        {data && <MetricHeatmapStrip metrics={metrics} />}
-      </section>
-
-      {/* Key Markets Snapshot */}
-      <section>
-        <SectionLabel>Key Markets — 30d</SectionLabel>
-        {isLoading && <MarketsSkeleton />}
-        {data && <KeyMarketsSnapshot markets={data.markets} />}
-      </section>
-
-      {/* Market Regime */}
-      <section>
-        <SectionLabel>Market Regime</SectionLabel>
-        {isLoading && <SkeletonBlock h="h-[520px]" />}
-        {data && (
-          <RiskRegimeBadge
-            regimeScore={data.regimeScore}
-            regimeLabel={data.regimeLabel}
-            regimeQuadrant={data.regimeQuadrant}
-            regimeAllocation={data.regimeAllocation}
-            vix={data.vix}
-            hyOAS={data.hyOAS}
-            yieldCurve10y2y={data.yieldCurve10y2y}
-            m2YoY={data.m2YoY}
-            cpiYoY={data.cpiYoY}
-            cpiYoYChange={data.cpiYoYChange}
-            realYield10y={data.realYield10y}
-            netLiquidityWoW={data.netLiquidityWoW}
+    <>
+      <Hero
+        read={read}
+        regime={data.regime}
+        weekAgo={data.regimeWeekAgo}
+        rows={closes}
+        history={history.data?.markets ?? null}
+        selected={picked}
+        onSelect={pickFromHero}
+        onSkip={showDetail}
+      />
+      {/* Full width, so cards can tip forward past the margins without a sideways scrollbar */}
+      <div className="-mx-2 overflow-x-clip px-2 sm:-mx-4 sm:px-4 lg:-mx-6 lg:px-6">
+      <div ref={detail} className="mx-auto max-w-[1400px] pt-6">
+        <SectionTitle aside={<Segmented label="View" options={['Map', 'Table']} value={view} onChange={setView} />}>What moved this week</SectionTitle>
+        <div className={tileGrid}>
+          {view === 'Map' ? (
+            <div className="sm:col-span-2 xl:col-span-3">
+              <WeekMap rows={rows} history={history.data?.markets ?? null} selected={focus.inst.id as InstrumentId} onSelect={setPicked} />
+            </div>
+          ) : (
+            <Panel from="#1a2748" to="#111a30" className="sm:col-span-2 xl:col-span-3">
+              <MovesTable rows={rows} />
+            </Panel>
+          )}
+          {/* Beside the long table the chart keeps its height and follows the scroll */}
+          <FocusChart
+            row={focus}
+            series={history.data?.markets[focus.inst.id as InstrumentId]}
+            failed={history.isError}
+            className={`sm:col-span-2 xl:col-span-1 ${view === 'Table' ? 'xl:sticky xl:top-0 xl:self-start' : ''}`}
           />
-        )}
-      </section>
+          {data.regime ? (
+            <>
+              <Backdrop regime={data.regime} className="sm:col-span-2" />
+              <ExampleMix regime={data.regime} />
+            </>
+          ) : (
+            <Panel from="#2b3350" to="#131b30" className="sm:col-span-2 xl:col-span-3">
+              <h2 className="text-sm text-white/80">Backdrop for risk assets</h2>
+              <p className="mt-2 text-sm text-white">Not shown, because too many of its inputs are missing. See data sources below.</p>
+            </Panel>
+          )}
+          <AlertLevels rows={rows} />
+        </div>
+      </div>
+      <ClimateMap gi={data.growthInflation} history={history.data ?? null} />
+      <div className="mx-auto max-w-[1400px]">
+        <Economy economy={data.economy} history={history.data?.economy ?? null} />
+      </div>
+      <ComingUp economy={data.economy} now={now} skyline={history.data?.markets.spx} />
+      <div className="mx-auto max-w-[1400px] pt-6">
+        <DataSources feeds={data.feeds} generatedAt={data.generatedAt} />
+      </div>
+      </div>
+    </>
+  )
+}
 
-      {/* Macro Calendar */}
-      <section>
-        <MacroCalendar maxItems={8} />
-      </section>
+function Skeleton() {
+  return (
+    <div role="status" aria-label="Loading market data">
+      <div className="-mx-2 -mt-2 h-(--view) bg-linear-to-b from-[#111b38] via-[#33406f] to-page motion-safe:animate-pulse sm:-mx-4 sm:-mt-4 lg:-mx-6 lg:-mt-6" />
+      <div className="mx-auto mt-5 h-[26rem] max-w-[1400px] rounded-2xl bg-surface" />
+    </div>
+  )
+}
 
+export default function HomePage() {
+  const { data, isError, refetch, isFetching } = useMarkets()
+  // Dates and times follow the reader's clock, so wait for the browser
+  const mounted = useMounted()
+
+  return (
+    <div>
+      {mounted && data ? (
+        <>
+          {isError && (
+            <p role="alert" className="mb-6 text-sm text-serious">
+              ▲ The last refresh failed, so these figures may be out of date.
+            </p>
+          )}
+          <Home data={data} />
+        </>
+      ) : isError ? (
+        <div role="alert" className="mx-auto max-w-[1400px] rounded-2xl bg-surface p-6">
+          <p className="text-[15px] text-ink">The market data did not load.</p>
+          <p className="mt-1 mb-4 text-sm text-ink-2">The data sources may be down for a moment. Try again shortly.</p>
+          <button className={buttonClass} onClick={() => refetch()} disabled={isFetching}>
+            {isFetching ? 'Trying…' : 'Try again'}
+          </button>
+        </div>
+      ) : (
+        <Skeleton />
+      )}
+
+      <Footer />
     </div>
   )
 }

@@ -1,126 +1,55 @@
 'use client'
+import { mix } from '@/components/home/color'
+import { Panel } from '@/components/home/ui'
 import { evaluateAlerts, type AlertInputs, type AlertPriority } from '@/lib/alerts'
 
-interface Props {
-  inputs: AlertInputs
+const LEVELS: Record<AlertPriority, { mark: string; label: string; from: string }> = {
+  critical: { mark: '▲', label: 'Act on this', from: '#9c4320' },
+  warning: { mark: '◆', label: 'Watch', from: '#6b4a17' },
+  info: { mark: '●', label: 'Good to know', from: '#27477f' },
 }
 
-const PRIORITY_CONFIG: Record<AlertPriority, { dot: string; border: string; bg: string; label: string }> = {
-  critical: {
-    dot: '#ef4444',
-    border: '#ef444430',
-    bg: '#ef444408',
-    label: 'CRITICAL',
-  },
-  warning: {
-    dot: '#f97316',
-    border: '#f9731630',
-    bg: '#f9731608',
-    label: 'WARNING',
-  },
-  info: {
-    dot: '#3b82f6',
-    border: '#3b82f630',
-    bg: '#3b82f608',
-    label: 'INFO',
-  },
-}
-
-export function KeyAlerts({ inputs }: Props) {
+/** What the figures are warning about now, on tiles as strong as the warning. */
+export function KeyAlerts({ inputs }: { inputs: AlertInputs }) {
   const alerts = evaluateAlerts(inputs)
 
-  // Distinguish "nothing to worry about" from "we can't see" — an alert
-  // engine with missing inputs must never present itself as all-clear
-  const missingGroups: string[] = []
-  if (inputs.rsi === undefined) missingGroups.push('momentum')
-  if (inputs.fearGreed === undefined) missingGroups.push('sentiment')
-  if (inputs.fundingRate === undefined && inputs.oiDeviationPct === undefined) missingGroups.push('leverage')
-
-  if (alerts.length === 0) {
-    if (missingGroups.length === 3) {
-      return (
-        <div className="space-y-2">
-          <div className="text-xs uppercase tracking-widest text-[#666] font-mono mb-3">Key Alerts</div>
-          <div className="bg-[#0d0d14] border border-[#f59e0b30] rounded-lg px-4 py-3 flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-[#f59e0b] flex-shrink-0" />
-            <span className="text-[#f59e0b] text-xs font-mono">Signal data unavailable — alerts cannot be evaluated</span>
-          </div>
-        </div>
-      )
-    }
-    return (
-      <div className="space-y-2">
-        <div className="text-xs uppercase tracking-widest text-[#666] font-mono mb-3">Key Alerts</div>
-        <div className="bg-[#0d0d14] border border-[#1a1a2e] rounded-lg px-4 py-3 flex items-center gap-2">
-          <span className="w-2 h-2 rounded-full bg-[#22c55e] flex-shrink-0" />
-          <span className="text-[#22c55e] text-xs font-mono">All signals nominal — no active alerts</span>
-        </div>
-        {missingGroups.length > 0 && (
-          <div className="bg-[#0d0d14] border border-[#f59e0b30] rounded-lg px-4 py-2 flex items-center gap-2">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#f59e0b] flex-shrink-0" />
-            <span className="text-[#f59e0b] text-[10px] font-mono">
-              {missingGroups.join(' + ')} data unavailable — coverage is partial
-            </span>
-          </div>
-        )}
-      </div>
-    )
-  }
+  // With figures missing, this must never read as an all-clear
+  const missing: string[] = []
+  if (inputs.rsi === undefined) missing.push('momentum')
+  if (inputs.fearGreed === undefined) missing.push('sentiment')
+  if (inputs.fundingRate === undefined && inputs.oiDeviationPct === undefined) missing.push('futures')
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between mb-3">
-        <div className="text-xs uppercase tracking-widest text-[#666] font-mono">Key Alerts</div>
-        <div className="text-[10px] text-[#555] font-mono">{alerts.length} active</div>
-      </div>
-      {missingGroups.length > 0 && (
-        <div className="bg-[#0d0d14] border border-[#f59e0b30] rounded-lg px-4 py-2 flex items-center gap-2">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#f59e0b] flex-shrink-0" />
-          <span className="text-[#f59e0b] text-[10px] font-mono">
-            {missingGroups.join(' + ')} data unavailable — coverage is partial
-          </span>
-        </div>
+    <div className="space-y-3">
+      {alerts.length > 0 && (
+        <ul className="grid gap-3 sm:grid-cols-2 sm:gap-4 xl:grid-cols-[repeat(auto-fit,minmax(15rem,1fr))]">
+          {alerts.map((a) => {
+            const level = LEVELS[a.priority]
+            return (
+              <li key={a.id} className="grid">
+                <Panel from={level.from} to={mix(level.from, '#0f182c', 0.8)}>
+                  <p className="flex items-center gap-2 text-[13px] text-white/85"><span aria-hidden>{level.mark}</span>{level.label}</p>
+                  <div className="mt-1.5 flex items-baseline justify-between gap-3">
+                    <h3 className="font-(family-name:--font-display) text-xl leading-tight font-bold tracking-tight text-white">{a.title}</h3>
+                    {a.value && <span className="text-lg font-semibold whitespace-nowrap text-white tabular-nums">{a.value}</span>}
+                  </div>
+                  <p className="mt-2 text-sm leading-relaxed text-white/85">{a.detail}</p>
+                </Panel>
+              </li>
+            )
+          })}
+        </ul>
       )}
-      {alerts.map((alert) => {
-        const cfg = PRIORITY_CONFIG[alert.priority]
-        return (
-          <div
-            key={alert.id}
-            className="rounded-lg px-4 py-3 flex items-start gap-3 border"
-            style={{ borderColor: cfg.border, backgroundColor: cfg.bg }}
-          >
-            <span
-              className="w-2 h-2 rounded-full mt-0.5 flex-shrink-0"
-              style={{ backgroundColor: cfg.dot }}
-            />
-            <div className="flex-1 min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="text-xs font-mono font-semibold" style={{ color: cfg.dot }}>
-                  {alert.title}
-                </span>
-                {alert.value && (
-                  <span
-                    className="text-[10px] font-mono px-1.5 py-0.5 rounded"
-                    style={{
-                      color: cfg.dot,
-                      backgroundColor: cfg.border,
-                    }}
-                  >
-                    {alert.value}
-                  </span>
-                )}
-              </div>
-              <div className="text-[10px] text-[#666] font-mono mt-0.5">{alert.detail}</div>
-            </div>
-            <div
-              className="text-[9px] font-mono font-bold tracking-widest flex-shrink-0 mt-0.5"
-              style={{ color: cfg.dot, opacity: 0.6 }}
-            >
-              {cfg.label}
-            </div>
-          </div>
-        )
-      })}
+      {alerts.length === 0 && missing.length < 3 && (
+        <Panel from="#11504f" to="#121c34">
+          <p className="text-base font-semibold text-white">✓ Nothing is at an extreme right now.</p>
+        </Panel>
+      )}
+      {missing.length > 0 && (
+        <p className="text-sm text-serious">
+          ▲ {missing.length === 3 ? 'The figures behind these alerts have not loaded, so none can be checked.' : `The ${missing.join(' and ')} figures have not loaded, so some alerts cannot be checked.`}
+        </p>
+      )}
     </div>
   )
 }

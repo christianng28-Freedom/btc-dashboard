@@ -9,23 +9,6 @@ export const HALVING_DATES = [
 export const BLOCKS_PER_HALVING = 210000
 export const APPROX_BLOCK_TIME_MINUTES = 10
 
-export const COLOR_TOKENS = {
-  bgPrimary: '#0a0a0f',
-  bgPanel: '#0d0d14',
-  bgCard: '#111120',
-  bgCardHover: '#161630',
-  borderDefault: '#1a1a2e',
-  borderActive: '#3b82f6',
-  textPrimary: '#e0e0e0',
-  textSecondary: '#999999',
-  textMuted: '#666666',
-  accentBlue: '#3b82f6',
-  accentGreen: '#22c55e',
-  accentRed: '#ef4444',
-  accentAmber: '#f59e0b',
-  accentPurple: '#8b5cf6',
-}
-
 export const SCORE_LABELS: Record<string, string> = {
   strongBuy: 'Strong Buy',
   buy: 'Buy',
@@ -36,11 +19,11 @@ export const SCORE_LABELS: Record<string, string> = {
 
 // Score ranges: 0-20 Strong Sell, 21-40 Sell, 41-60 Neutral, 61-80 Buy, 81-100 Strong Buy
 export const SCORE_RANGES = [
-  { min: 81, max: 100, label: 'Strong Buy', color: '#22c55e' },
-  { min: 61, max: 80, label: 'Buy', color: '#86efac' },
-  { min: 41, max: 60, label: 'Neutral', color: '#f59e0b' },
-  { min: 21, max: 40, label: 'Sell', color: '#f87171' },
-  { min: 0, max: 20, label: 'Strong Sell', color: '#ef4444' },
+  { min: 81, max: 100, label: 'Strong Buy', color: '#3fcbb7' },
+  { min: 61, max: 80, label: 'Buy', color: '#8fe0d2' },
+  { min: 41, max: 60, label: 'Neutral', color: '#ffc76a' },
+  { min: 21, max: 40, label: 'Sell', color: '#ffab85' },
+  { min: 0, max: 20, label: 'Strong Sell', color: '#ff8a5c' },
 ]
 
 // lastUpdated: 2026-Q1

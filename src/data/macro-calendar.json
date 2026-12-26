@@ -1,240 +1,1028 @@
 [
   {
     "date": "2026-03-27",
-    "event": "PCE Inflation",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
     "period": "Feb 2026",
     "category": "inflation",
     "description": "Personal Consumption Expenditures Price Index"
   },
   {
     "date": "2026-04-03",
-    "event": "NFP",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
     "period": "Mar 2026",
     "category": "employment",
     "description": "Non-Farm Payrolls"
   },
   {
     "date": "2026-04-10",
-    "event": "CPI",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
     "period": "Mar 2026",
     "category": "inflation",
     "description": "Consumer Price Index"
   },
   {
     "date": "2026-04-28",
-    "event": "FOMC",
+    "time": "14:00",
+    "key": "fomc",
+    "event": "Fed decision",
     "period": "Apr/May 2026",
     "category": "fomc",
     "description": "Federal Open Market Committee Rate Decision"
   },
   {
     "date": "2026-04-30",
-    "event": "PCE Inflation",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
     "period": "Mar 2026",
     "category": "inflation",
     "description": "Personal Consumption Expenditures Price Index"
   },
   {
     "date": "2026-05-01",
-    "event": "NFP",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
     "period": "Apr 2026",
     "category": "employment",
     "description": "Non-Farm Payrolls"
   },
   {
     "date": "2026-05-13",
-    "event": "CPI",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
     "period": "Apr 2026",
     "category": "inflation",
     "description": "Consumer Price Index"
   },
   {
     "date": "2026-05-29",
-    "event": "PCE Inflation",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
     "period": "Apr 2026",
     "category": "inflation",
     "description": "Personal Consumption Expenditures Price Index"
   },
   {
     "date": "2026-06-05",
-    "event": "NFP",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
     "period": "May 2026",
     "category": "employment",
     "description": "Non-Farm Payrolls"
   },
   {
     "date": "2026-06-11",
-    "event": "CPI",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
     "period": "May 2026",
     "category": "inflation",
     "description": "Consumer Price Index"
   },
   {
     "date": "2026-06-17",
-    "event": "FOMC",
+    "time": "14:00",
+    "key": "fomc",
+    "event": "Fed decision",
     "period": "Jun 2026",
     "category": "fomc",
     "description": "Federal Open Market Committee Rate Decision"
   },
   {
     "date": "2026-06-26",
-    "event": "PCE Inflation",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
     "period": "May 2026",
     "category": "inflation",
     "description": "Personal Consumption Expenditures Price Index"
   },
   {
     "date": "2026-07-02",
-    "event": "NFP",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
     "period": "Jun 2026",
     "category": "employment",
     "description": "Non-Farm Payrolls"
   },
   {
     "date": "2026-07-15",
-    "event": "CPI",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
     "period": "Jun 2026",
     "category": "inflation",
     "description": "Consumer Price Index"
   },
   {
     "date": "2026-07-29",
-    "event": "FOMC",
+    "time": "14:00",
+    "key": "fomc",
+    "event": "Fed decision",
     "period": "Jul 2026",
     "category": "fomc",
     "description": "Federal Open Market Committee Rate Decision"
   },
   {
     "date": "2026-07-31",
-    "event": "PCE Inflation",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
     "period": "Jun 2026",
     "category": "inflation",
     "description": "Personal Consumption Expenditures Price Index"
   },
   {
     "date": "2026-08-07",
-    "event": "NFP",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
     "period": "Jul 2026",
     "category": "employment",
     "description": "Non-Farm Payrolls"
   },
   {
     "date": "2026-08-12",
-    "event": "CPI",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
     "period": "Jul 2026",
     "category": "inflation",
     "description": "Consumer Price Index"
   },
   {
     "date": "2026-08-28",
-    "event": "PCE Inflation",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
     "period": "Jul 2026",
     "category": "inflation",
     "description": "Personal Consumption Expenditures Price Index"
   },
   {
     "date": "2026-09-04",
-    "event": "NFP",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
     "period": "Aug 2026",
     "category": "employment",
     "description": "Non-Farm Payrolls"
   },
   {
     "date": "2026-09-10",
-    "event": "CPI",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
     "period": "Aug 2026",
     "category": "inflation",
     "description": "Consumer Price Index"
   },
   {
     "date": "2026-09-16",
-    "event": "FOMC",
+    "time": "14:00",
+    "key": "fomc",
+    "event": "Fed decision",
     "period": "Sep 2026",
     "category": "fomc",
     "description": "Federal Open Market Committee Rate Decision"
   },
   {
     "date": "2026-09-25",
-    "event": "PCE Inflation",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
     "period": "Aug 2026",
     "category": "inflation",
     "description": "Personal Consumption Expenditures Price Index"
   },
   {
     "date": "2026-10-02",
-    "event": "NFP",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
     "period": "Sep 2026",
     "category": "employment",
     "description": "Non-Farm Payrolls"
   },
   {
     "date": "2026-10-14",
-    "event": "CPI",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
     "period": "Sep 2026",
     "category": "inflation",
     "description": "Consumer Price Index"
   },
   {
     "date": "2026-10-28",
-    "event": "FOMC",
+    "time": "14:00",
+    "key": "fomc",
+    "event": "Fed decision",
     "period": "Oct 2026",
     "category": "fomc",
     "description": "Federal Open Market Committee Rate Decision"
   },
   {
     "date": "2026-10-30",
-    "event": "PCE Inflation",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
     "period": "Sep 2026",
     "category": "inflation",
     "description": "Personal Consumption Expenditures Price Index"
   },
   {
     "date": "2026-11-06",
-    "event": "NFP",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
     "period": "Oct 2026",
     "category": "employment",
     "description": "Non-Farm Payrolls"
   },
   {
     "date": "2026-11-12",
-    "event": "CPI",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
     "period": "Oct 2026",
     "category": "inflation",
     "description": "Consumer Price Index"
   },
   {
     "date": "2026-11-25",
-    "event": "PCE Inflation",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
     "period": "Oct 2026",
     "category": "inflation",
     "description": "Personal Consumption Expenditures Price Index"
   },
   {
     "date": "2026-12-04",
-    "event": "NFP",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
     "period": "Nov 2026",
     "category": "employment",
     "description": "Non-Farm Payrolls"
   },
   {
     "date": "2026-12-09",
-    "event": "FOMC",
+    "time": "14:00",
+    "key": "fomc",
+    "event": "Fed decision",
     "period": "Dec 2026",
     "category": "fomc",
     "description": "Federal Open Market Committee Rate Decision"
   },
   {
     "date": "2026-12-10",
-    "event": "CPI",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
     "period": "Nov 2026",
     "category": "inflation",
     "description": "Consumer Price Index"
   },
   {
     "date": "2026-12-23",
-    "event": "PCE Inflation",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
     "period": "Nov 2026",
     "category": "inflation",
     "description": "Personal Consumption Expenditures Price Index"
+  },
+  {
+    "date": "2027-01-08",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
+    "period": "Dec 2026",
+    "category": "employment",
+    "description": "Payrolls and unemployment rate"
+  },
+  {
+    "date": "2027-01-13",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
+    "period": "Dec 2026",
+    "category": "inflation",
+    "description": "Consumer Price Index"
+  },
+  {
+    "date": "2027-01-14",
+    "time": "08:30",
+    "key": "ppi",
+    "event": "Producer prices",
+    "period": "Dec 2026",
+    "category": "inflation",
+    "description": "Producer Price Index, final demand"
+  },
+  {
+    "date": "2027-01-15",
+    "time": "08:30",
+    "key": "retail",
+    "event": "Retail sales",
+    "period": "Dec 2026",
+    "category": "growth",
+    "description": "Advance monthly retail and food services sales"
+  },
+  {
+    "date": "2027-01-27",
+    "time": "14:00",
+    "key": "fomc",
+    "event": "Fed decision",
+    "period": "Jan 2027",
+    "category": "fomc",
+    "description": "Federal Open Market Committee rate decision"
+  },
+  {
+    "date": "2027-01-28",
+    "time": "08:30",
+    "key": "gdp",
+    "event": "GDP",
+    "period": "Q4 2026",
+    "category": "growth",
+    "description": "Gross domestic product, first estimate"
+  },
+  {
+    "date": "2027-01-28",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
+    "period": "Dec 2026",
+    "category": "inflation",
+    "description": "Personal income and outlays, with the Fed's preferred inflation gauge"
+  },
+  {
+    "date": "2027-02-05",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
+    "period": "Jan 2027",
+    "category": "employment",
+    "description": "Payrolls and unemployment rate"
+  },
+  {
+    "date": "2027-02-11",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
+    "period": "Jan 2027",
+    "category": "inflation",
+    "description": "Consumer Price Index"
+  },
+  {
+    "date": "2027-02-12",
+    "time": "08:30",
+    "key": "ppi",
+    "event": "Producer prices",
+    "period": "Jan 2027",
+    "category": "inflation",
+    "description": "Producer Price Index, final demand"
+  },
+  {
+    "date": "2027-02-17",
+    "time": "08:30",
+    "key": "retail",
+    "event": "Retail sales",
+    "period": "Jan 2027",
+    "category": "growth",
+    "description": "Advance monthly retail and food services sales"
+  },
+  {
+    "date": "2027-02-25",
+    "time": "08:30",
+    "key": "gdp",
+    "event": "GDP",
+    "period": "Q4 2026",
+    "category": "growth",
+    "description": "Gross domestic product, second estimate"
+  },
+  {
+    "date": "2027-02-25",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
+    "period": "Jan 2027",
+    "category": "inflation",
+    "description": "Personal income and outlays, with the Fed's preferred inflation gauge"
+  },
+  {
+    "date": "2027-03-05",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
+    "period": "Feb 2027",
+    "category": "employment",
+    "description": "Payrolls and unemployment rate"
+  },
+  {
+    "date": "2027-03-10",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
+    "period": "Feb 2027",
+    "category": "inflation",
+    "description": "Consumer Price Index"
+  },
+  {
+    "date": "2027-03-12",
+    "time": "08:30",
+    "key": "ppi",
+    "event": "Producer prices",
+    "period": "Feb 2027",
+    "category": "inflation",
+    "description": "Producer Price Index, final demand"
+  },
+  {
+    "date": "2027-03-16",
+    "time": "08:30",
+    "key": "retail",
+    "event": "Retail sales",
+    "period": "Feb 2027",
+    "category": "growth",
+    "description": "Advance monthly retail and food services sales"
+  },
+  {
+    "date": "2027-03-17",
+    "time": "14:00",
+    "key": "fomc",
+    "event": "Fed decision",
+    "period": "Mar 2027",
+    "category": "fomc",
+    "description": "Federal Open Market Committee rate decision"
+  },
+  {
+    "date": "2027-03-31",
+    "time": "08:30",
+    "key": "gdp",
+    "event": "GDP",
+    "period": "Q4 2026",
+    "category": "growth",
+    "description": "Gross domestic product, third estimate"
+  },
+  {
+    "date": "2027-03-31",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
+    "period": "Feb 2027",
+    "category": "inflation",
+    "description": "Personal income and outlays, with the Fed's preferred inflation gauge"
+  },
+  {
+    "date": "2027-04-02",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
+    "period": "Mar 2027",
+    "category": "employment",
+    "description": "Payrolls and unemployment rate"
+  },
+  {
+    "date": "2027-04-13",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
+    "period": "Mar 2027",
+    "category": "inflation",
+    "description": "Consumer Price Index"
+  },
+  {
+    "date": "2027-04-14",
+    "time": "08:30",
+    "key": "ppi",
+    "event": "Producer prices",
+    "period": "Mar 2027",
+    "category": "inflation",
+    "description": "Producer Price Index, final demand"
+  },
+  {
+    "date": "2027-04-16",
+    "time": "08:30",
+    "key": "retail",
+    "event": "Retail sales",
+    "period": "Mar 2027",
+    "category": "growth",
+    "description": "Advance monthly retail and food services sales"
+  },
+  {
+    "date": "2027-04-28",
+    "time": "14:00",
+    "key": "fomc",
+    "event": "Fed decision",
+    "period": "Apr 2027",
+    "category": "fomc",
+    "description": "Federal Open Market Committee rate decision"
+  },
+  {
+    "date": "2027-04-29",
+    "time": "08:30",
+    "key": "gdp",
+    "event": "GDP",
+    "period": "Q1 2027",
+    "category": "growth",
+    "description": "Gross domestic product, first estimate"
+  },
+  {
+    "date": "2027-04-29",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
+    "period": "Mar 2027",
+    "category": "inflation",
+    "description": "Personal income and outlays, with the Fed's preferred inflation gauge"
+  },
+  {
+    "date": "2027-05-07",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
+    "period": "Apr 2027",
+    "category": "employment",
+    "description": "Payrolls and unemployment rate"
+  },
+  {
+    "date": "2027-05-12",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
+    "period": "Apr 2027",
+    "category": "inflation",
+    "description": "Consumer Price Index"
+  },
+  {
+    "date": "2027-05-13",
+    "time": "08:30",
+    "key": "ppi",
+    "event": "Producer prices",
+    "period": "Apr 2027",
+    "category": "inflation",
+    "description": "Producer Price Index, final demand"
+  },
+  {
+    "date": "2027-05-14",
+    "time": "08:30",
+    "key": "retail",
+    "event": "Retail sales",
+    "period": "Apr 2027",
+    "category": "growth",
+    "description": "Advance monthly retail and food services sales"
+  },
+  {
+    "date": "2027-05-27",
+    "time": "08:30",
+    "key": "gdp",
+    "event": "GDP",
+    "period": "Q1 2027",
+    "category": "growth",
+    "description": "Gross domestic product, second estimate"
+  },
+  {
+    "date": "2027-05-27",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
+    "period": "Apr 2027",
+    "category": "inflation",
+    "description": "Personal income and outlays, with the Fed's preferred inflation gauge"
+  },
+  {
+    "date": "2027-06-04",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
+    "period": "May 2027",
+    "category": "employment",
+    "description": "Payrolls and unemployment rate"
+  },
+  {
+    "date": "2027-06-09",
+    "time": "14:00",
+    "key": "fomc",
+    "event": "Fed decision",
+    "period": "Jun 2027",
+    "category": "fomc",
+    "description": "Federal Open Market Committee rate decision"
+  },
+  {
+    "date": "2027-06-10",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
+    "period": "May 2027",
+    "category": "inflation",
+    "description": "Consumer Price Index"
+  },
+  {
+    "date": "2027-06-11",
+    "time": "08:30",
+    "key": "ppi",
+    "event": "Producer prices",
+    "period": "May 2027",
+    "category": "inflation",
+    "description": "Producer Price Index, final demand"
+  },
+  {
+    "date": "2027-06-16",
+    "time": "08:30",
+    "key": "retail",
+    "event": "Retail sales",
+    "period": "May 2027",
+    "category": "growth",
+    "description": "Advance monthly retail and food services sales"
+  },
+  {
+    "date": "2027-06-25",
+    "time": "08:30",
+    "key": "gdp",
+    "event": "GDP",
+    "period": "Q1 2027",
+    "category": "growth",
+    "description": "Gross domestic product, third estimate"
+  },
+  {
+    "date": "2027-06-25",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
+    "period": "May 2027",
+    "category": "inflation",
+    "description": "Personal income and outlays, with the Fed's preferred inflation gauge"
+  },
+  {
+    "date": "2027-07-02",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
+    "period": "Jun 2027",
+    "category": "employment",
+    "description": "Payrolls and unemployment rate"
+  },
+  {
+    "date": "2027-07-14",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
+    "period": "Jun 2027",
+    "category": "inflation",
+    "description": "Consumer Price Index"
+  },
+  {
+    "date": "2027-07-15",
+    "time": "08:30",
+    "key": "ppi",
+    "event": "Producer prices",
+    "period": "Jun 2027",
+    "category": "inflation",
+    "description": "Producer Price Index, final demand"
+  },
+  {
+    "date": "2027-07-16",
+    "time": "08:30",
+    "key": "retail",
+    "event": "Retail sales",
+    "period": "Jun 2027",
+    "category": "growth",
+    "description": "Advance monthly retail and food services sales"
+  },
+  {
+    "date": "2027-07-28",
+    "time": "14:00",
+    "key": "fomc",
+    "event": "Fed decision",
+    "period": "Jul 2027",
+    "category": "fomc",
+    "description": "Federal Open Market Committee rate decision"
+  },
+  {
+    "date": "2027-07-29",
+    "time": "08:30",
+    "key": "gdp",
+    "event": "GDP",
+    "period": "Q2 2027",
+    "category": "growth",
+    "description": "Gross domestic product, first estimate"
+  },
+  {
+    "date": "2027-07-29",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
+    "period": "Jun 2027",
+    "category": "inflation",
+    "description": "Personal income and outlays, with the Fed's preferred inflation gauge"
+  },
+  {
+    "date": "2027-08-06",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
+    "period": "Jul 2027",
+    "category": "employment",
+    "description": "Payrolls and unemployment rate"
+  },
+  {
+    "date": "2027-08-10",
+    "time": "08:30",
+    "key": "ppi",
+    "event": "Producer prices",
+    "period": "Jul 2027",
+    "category": "inflation",
+    "description": "Producer Price Index, final demand"
+  },
+  {
+    "date": "2027-08-11",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
+    "period": "Jul 2027",
+    "category": "inflation",
+    "description": "Consumer Price Index"
+  },
+  {
+    "date": "2027-08-16",
+    "time": "08:30",
+    "key": "retail",
+    "event": "Retail sales",
+    "period": "Jul 2027",
+    "category": "growth",
+    "description": "Advance monthly retail and food services sales"
+  },
+  {
+    "date": "2027-08-25",
+    "time": "08:30",
+    "key": "gdp",
+    "event": "GDP",
+    "period": "Q2 2027",
+    "category": "growth",
+    "description": "Gross domestic product, second estimate"
+  },
+  {
+    "date": "2027-08-25",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
+    "period": "Jul 2027",
+    "category": "inflation",
+    "description": "Personal income and outlays, with the Fed's preferred inflation gauge"
+  },
+  {
+    "date": "2027-09-03",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
+    "period": "Aug 2027",
+    "category": "employment",
+    "description": "Payrolls and unemployment rate"
+  },
+  {
+    "date": "2027-09-10",
+    "time": "08:30",
+    "key": "ppi",
+    "event": "Producer prices",
+    "period": "Aug 2027",
+    "category": "inflation",
+    "description": "Producer Price Index, final demand"
+  },
+  {
+    "date": "2027-09-14",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
+    "period": "Aug 2027",
+    "category": "inflation",
+    "description": "Consumer Price Index"
+  },
+  {
+    "date": "2027-09-15",
+    "time": "14:00",
+    "key": "fomc",
+    "event": "Fed decision",
+    "period": "Sep 2027",
+    "category": "fomc",
+    "description": "Federal Open Market Committee rate decision"
+  },
+  {
+    "date": "2027-09-16",
+    "time": "08:30",
+    "key": "retail",
+    "event": "Retail sales",
+    "period": "Aug 2027",
+    "category": "growth",
+    "description": "Advance monthly retail and food services sales"
+  },
+  {
+    "date": "2027-09-30",
+    "time": "08:30",
+    "key": "gdp",
+    "event": "GDP",
+    "period": "Q2 2027",
+    "category": "growth",
+    "description": "Gross domestic product, third estimate"
+  },
+  {
+    "date": "2027-09-30",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
+    "period": "Aug 2027",
+    "category": "inflation",
+    "description": "Personal income and outlays, with the Fed's preferred inflation gauge"
+  },
+  {
+    "date": "2027-10-08",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
+    "period": "Sep 2027",
+    "category": "employment",
+    "description": "Payrolls and unemployment rate"
+  },
+  {
+    "date": "2027-10-14",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
+    "period": "Sep 2027",
+    "category": "inflation",
+    "description": "Consumer Price Index"
+  },
+  {
+    "date": "2027-10-15",
+    "time": "08:30",
+    "key": "ppi",
+    "event": "Producer prices",
+    "period": "Sep 2027",
+    "category": "inflation",
+    "description": "Producer Price Index, final demand"
+  },
+  {
+    "date": "2027-10-15",
+    "time": "08:30",
+    "key": "retail",
+    "event": "Retail sales",
+    "period": "Sep 2027",
+    "category": "growth",
+    "description": "Advance monthly retail and food services sales"
+  },
+  {
+    "date": "2027-10-27",
+    "time": "14:00",
+    "key": "fomc",
+    "event": "Fed decision",
+    "period": "Oct 2027",
+    "category": "fomc",
+    "description": "Federal Open Market Committee rate decision"
+  },
+  {
+    "date": "2027-10-28",
+    "time": "08:30",
+    "key": "gdp",
+    "event": "GDP",
+    "period": "Q3 2027",
+    "category": "growth",
+    "description": "Gross domestic product, first estimate"
+  },
+  {
+    "date": "2027-10-28",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
+    "period": "Sep 2027",
+    "category": "inflation",
+    "description": "Personal income and outlays, with the Fed's preferred inflation gauge"
+  },
+  {
+    "date": "2027-11-05",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
+    "period": "Oct 2027",
+    "category": "employment",
+    "description": "Payrolls and unemployment rate"
+  },
+  {
+    "date": "2027-11-10",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
+    "period": "Oct 2027",
+    "category": "inflation",
+    "description": "Consumer Price Index"
+  },
+  {
+    "date": "2027-11-12",
+    "time": "08:30",
+    "key": "ppi",
+    "event": "Producer prices",
+    "period": "Oct 2027",
+    "category": "inflation",
+    "description": "Producer Price Index, final demand"
+  },
+  {
+    "date": "2027-11-16",
+    "time": "08:30",
+    "key": "retail",
+    "event": "Retail sales",
+    "period": "Oct 2027",
+    "category": "growth",
+    "description": "Advance monthly retail and food services sales"
+  },
+  {
+    "date": "2027-11-17",
+    "time": "14:00",
+    "key": "fomc",
+    "event": "Fed decision",
+    "period": "Nov 2027",
+    "category": "fomc",
+    "description": "Federal Open Market Committee rate decision"
+  },
+  {
+    "date": "2027-11-24",
+    "time": "08:30",
+    "key": "gdp",
+    "event": "GDP",
+    "period": "Q3 2027",
+    "category": "growth",
+    "description": "Gross domestic product, second estimate"
+  },
+  {
+    "date": "2027-11-24",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
+    "period": "Oct 2027",
+    "category": "inflation",
+    "description": "Personal income and outlays, with the Fed's preferred inflation gauge"
+  },
+  {
+    "date": "2027-12-03",
+    "time": "08:30",
+    "key": "jobs",
+    "event": "Jobs report",
+    "period": "Nov 2027",
+    "category": "employment",
+    "description": "Payrolls and unemployment rate"
+  },
+  {
+    "date": "2027-12-10",
+    "time": "08:30",
+    "key": "cpi",
+    "event": "CPI inflation",
+    "period": "Nov 2027",
+    "category": "inflation",
+    "description": "Consumer Price Index"
+  },
+  {
+    "date": "2027-12-15",
+    "time": "08:30",
+    "key": "ppi",
+    "event": "Producer prices",
+    "period": "Nov 2027",
+    "category": "inflation",
+    "description": "Producer Price Index, final demand"
+  },
+  {
+    "date": "2027-12-15",
+    "time": "08:30",
+    "key": "retail",
+    "event": "Retail sales",
+    "period": "Nov 2027",
+    "category": "growth",
+    "description": "Advance monthly retail and food services sales"
+  },
+  {
+    "date": "2027-12-22",
+    "time": "08:30",
+    "key": "gdp",
+    "event": "GDP",
+    "period": "Q3 2027",
+    "category": "growth",
+    "description": "Gross domestic product, third estimate"
+  },
+  {
+    "date": "2027-12-22",
+    "time": "08:30",
+    "key": "pce",
+    "event": "PCE inflation",
+    "period": "Nov 2027",
+    "category": "inflation",
+    "description": "Personal income and outlays, with the Fed's preferred inflation gauge"
   }
 ]

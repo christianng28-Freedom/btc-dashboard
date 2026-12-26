@@ -73,7 +73,10 @@ export async function fetchMarketData(): Promise<CoinGeckoMarketData> {
  * Fetch global crypto market data.
  */
 export async function fetchGlobal(): Promise<CoinGeckoGlobal> {
-  const res = await fetch(`${BASE_URL}/global`, { signal: AbortSignal.timeout(10000) })
+  const res = await fetch(`${BASE_URL}/global`, {
+    next: { revalidate: 300 }, // the free tier refuses frequent requests
+    signal: AbortSignal.timeout(10000),
+  })
   if (!res.ok) throw new Error(`CoinGecko global error: ${res.status}`)
   return res.json() as Promise<CoinGeckoGlobal>
 }

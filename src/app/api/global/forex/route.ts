@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server'
 import { fetchFREDSeries } from '@/lib/api/fred'
-import { fetchStooqDaily } from '@/lib/api/stooq'
-import { fetchYahooFinanceDaily } from '@/lib/api/yahoo-finance'
+import { thin } from '@/lib/calc/series-stats'
+import { loadYahooLong } from '@/lib/server/market-series'
 import { fetchKlines } from '@/lib/api/binance'
 import type { ForexPair } from '@/lib/types'
 
@@ -74,7 +74,7 @@ function buildForexPair(
     change1d: pct(rate, prev1d),
     change1m: pct(rate, val1m),
     change1y: pct(rate, val1y),
-    history: sorted.filter((p) => p.date >= d1yStr),
+    history: thin(sorted),
     lastUpdated: latest.date,
   }
 }
@@ -82,86 +82,52 @@ function buildForexPair(
 // ── route ──────────────────────────────────────────────────────────────────
 
 export async function GET() {
-  const start2y = (() => {
+  const start = (() => {
     const d = new Date()
-    d.setFullYear(d.getFullYear() - 2)
+    d.setFullYear(d.getFullYear() - 5)
     return d.toISOString().slice(0, 10)
   })()
 
   try {
-    const [
-      dxyR,
-      eurR, jpyR, gbpR, audR,
-      eurFredR, jpyFredR, gbpFredR, audFredR,
-      btcR, btcYahooR,
-    ] = await Promise.allSettled([
-      // Yahoo Finance DX-Y.NYB = actual ICE DXY (~99), not FRED DTWEXBGS (~120)
-      fetchYahooFinanceDaily('DX-Y.NYB', '2y', 3600),
-      // Stooq — primary source for pairs
-      fetchStooqDaily('eurusd', 3600),
-      fetchStooqDaily('usdjpy', 3600),
-      fetchStooqDaily('gbpusd', 3600),
-      fetchStooqDaily('audusd', 3600),
-      // FRED — fallback for pairs
-      fetchFREDSeries('DEXUSEU', start2y, 3600),
-      fetchFREDSeries('DEXJPUS', start2y, 3600),
-      fetchFREDSeries('DEXUSUK', start2y, 3600),
-      fetchFREDSeries('DEXUSAL', start2y, 3600),
-      // BTC for overlay
-      fetchKlines('BTCUSDT', '1d', 400),
-      // Yahoo Finance fallback for BTC (used when Binance is geo-blocked)
-      fetchYahooFinanceDaily('BTC-USD', '2y', 3600),
-    ])
-
-    function g(
-      stooq: PromiseSettledResult<Map<string, number>>,
-      fred: PromiseSettledResult<Map<string, number>>,
-    ): DataPoint[] {
-      // Prefer Stooq if it has data, fall back to FRED
-      if (stooq.status === 'fulfilled' && stooq.value.size > 30) {
-        return mapToSorted(stooq.value)
+    // Prices from the shared Yahoo loader, so DXY and dollar/yen match the home
+    // page. FRED's daily rates, published about a week late, are the backup.
+    // DX-Y.NYB is the ICE dollar index (DXY), not FRED's broad index DTWEXBGS.
+    const priced = async (ticker: string, backupSeries?: string): Promise<DataPoint[]> => {
+      try {
+        return await loadYahooLong(ticker)
+      } catch (err) {
+        if (!backupSeries) return []
+        console.warn(`[/api/global/forex] ${ticker} failed, using FRED:`, err instanceof Error ? err.message : err)
+        return fetchFREDSeries(backupSeries, start, 3600).then(mapToSorted).catch(() => [])
       }
-      return fred.status === 'fulfilled' ? mapToSorted(fred.value) : []
     }
-
-    const dxyArr = dxyR.status === 'fulfilled' ? mapToSorted(dxyR.value) : []
-    const eurArr = g(eurR, eurFredR)
-    const jpyArr = g(jpyR, jpyFredR)
-    const gbpArr = g(gbpR, gbpFredR)
-    const audArr = g(audR, audFredR)
+    const [dxyArr, eurArr, jpyArr, gbpArr, audArr, btcKlines, btcYahoo] = await Promise.all([
+      priced('DX-Y.NYB'),
+      priced('EURUSD=X', 'DEXUSEU'),
+      priced('JPY=X', 'DEXJPUS'), // both are yen per dollar
+      priced('GBPUSD=X', 'DEXUSUK'),
+      priced('AUDUSD=X', 'DEXUSAL'),
+      fetchKlines('BTCUSDT', '1d', 400).catch(() => []), // used when Yahoo has nothing
+      priced('BTC-USD'),
+    ])
 
     // DXY latest + 200-day MA
     const dxyLatest = dxyArr.at(-1)?.value ?? 0
     const dxyValues = dxyArr.map((p) => p.value)
     const dxyMa200  = sma(dxyValues, 200)
 
-    // 2-year lookback for DXY chart
-    const dxyHistory = dxyArr.filter((p) => p.date >= start2y)
-
-    const btcFromBinance: DataPoint[] =
-      btcR.status === 'fulfilled'
-        ? btcR.value.map((k) => ({
+    const btcHistory: DataPoint[] =
+      btcYahoo.length > 0
+        ? btcYahoo
+        : btcKlines.map((k) => ({
             date:  new Date(k.openTime).toISOString().slice(0, 10),
             value: parseFloat(k.close),
           }))
-        : []
-
-    const btcHistory: DataPoint[] =
-      btcFromBinance.length > 0
-        ? btcFromBinance
-        : (btcYahooR.status === 'fulfilled' ? mapToSorted(btcYahooR.value) : [])
-
-    // FRED DEXJPUS is USD per JPY (inverted), Stooq usdjpy is JPY per USD
-    // They differ — Stooq is standard convention; FRED DEXJPUS is ~0.0065
-    // Detect which we're using by the magnitude of the rate
-    // If jpyArr[last].value < 1, it's USD per JPY (FRED); multiply by ~151 is wrong
-    // We'll trust Stooq (>1) or note the inversion for display
-    // (handled in the UI by checking rate > 1 → standard, otherwise inverted)
 
     const body: ForexData = {
       dxy: {
         latest:      dxyLatest,
-        history:     dxyHistory,
+        history:     dxyArr, // every day, for its 200-day average
         ma200:       dxyMa200,
         lastUpdated: dxyArr.at(-1)?.date ?? '',
       },
@@ -171,11 +137,11 @@ export async function GET() {
         gbpusd: buildForexPair(gbpArr, 'GBPUSD', 'GBP', 'USD'),
         audusd: buildForexPair(audArr, 'AUDUSD', 'AUD', 'USD'),
       },
-      btcHistory,
+      btcHistory: thin(btcHistory),
     }
 
     return NextResponse.json(body, {
-      headers: { 'Cache-Control': 's-maxage=3600, stale-while-revalidate=7200' },
+      headers: { 'Cache-Control': 's-maxage=300, stale-while-revalidate=600' },
     })
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 })

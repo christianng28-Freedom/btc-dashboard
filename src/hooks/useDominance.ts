@@ -1,3 +1,4 @@
+import { apiPath } from '@/lib/api-path'
 import { useQuery } from '@tanstack/react-query'
 
 export interface DominanceData {
@@ -6,7 +7,7 @@ export interface DominanceData {
 }
 
 async function fetchDominance(): Promise<DominanceData> {
-  const res = await fetch('/api/dominance')
+  const res = await fetch(apiPath('/api/dominance'))
   if (!res.ok) throw new Error('Failed to fetch dominance data')
   return res.json() as Promise<DominanceData>
 }

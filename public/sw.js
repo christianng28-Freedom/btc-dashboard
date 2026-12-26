@@ -37,7 +37,7 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return
 
   // Network-first for API routes — always fetch fresh data
-  if (url.pathname.startsWith('/api/')) {
+  if (/^(\/demo\/dashboard)?\/api\//.test(url.pathname)) {
     event.respondWith(
       fetch(event.request).catch(() => {
         return new Response(JSON.stringify({ error: 'offline' }), {

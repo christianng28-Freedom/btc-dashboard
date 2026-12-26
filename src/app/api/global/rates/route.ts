@@ -174,28 +174,28 @@ export async function GET() {
       usrecMap,
       moveMap, moveQuote,
     ] = await Promise.all([
-      fetchFREDSeries('DGS1MO',       snapshotStart, 21600),
-      fetchFREDSeries('DGS3MO',       snapshotStart, 21600),
-      fetchFREDSeries('DGS6MO',       snapshotStart, 21600),
-      fetchFREDSeries('DGS1',         snapshotStart, 21600),
-      fetchFREDSeries('DGS2',         '2015-01-01', 21600),
-      fetchFREDSeries('DGS3',         snapshotStart, 21600),
-      fetchFREDSeries('DGS5',         snapshotStart, 21600),
-      fetchFREDSeries('DGS7',         snapshotStart, 21600),
-      fetchFREDSeries('DGS10',        '2015-01-01', 21600),
-      fetchFREDSeries('DGS20',        '2015-01-01', 21600),
-      fetchFREDSeries('DGS30',        '2015-01-01', 21600),
-      fetchFREDSeries('T10Y2Y',       '2015-01-01', 21600),
-      fetchFREDSeries('T10Y3M',       '2015-01-01', 21600),
-      fetchFREDSeries('DFEDTARU',     '2015-01-01', 21600),
-      fetchFREDSeries('DFEDTARL',     '2015-01-01', 21600),
-      fetchFREDSeries('SOFR',         '2018-04-01', 21600),
-      fetchFREDSeries('BAMLH0A0HYM2', '2015-01-01', 21600),
-      fetchFREDSeries('BAMLC0A0CM',   '2015-01-01', 21600),
-      fetchFREDSeries('DFII10',       '2015-01-01', 21600),
-      fetchFREDSeries('T10YIE',       '2015-01-01', 21600),
+      fetchFREDSeries('DGS1MO',       snapshotStart, 3600),
+      fetchFREDSeries('DGS3MO',       snapshotStart, 3600),
+      fetchFREDSeries('DGS6MO',       snapshotStart, 3600),
+      fetchFREDSeries('DGS1',         snapshotStart, 3600),
+      fetchFREDSeries('DGS2',         '2015-01-01', 3600),
+      fetchFREDSeries('DGS3',         snapshotStart, 3600),
+      fetchFREDSeries('DGS5',         snapshotStart, 3600),
+      fetchFREDSeries('DGS7',         snapshotStart, 3600),
+      fetchFREDSeries('DGS10',        '2015-01-01', 3600),
+      fetchFREDSeries('DGS20',        '2015-01-01', 3600),
+      fetchFREDSeries('DGS30',        '2015-01-01', 3600),
+      fetchFREDSeries('T10Y2Y',       '2015-01-01', 3600),
+      fetchFREDSeries('T10Y3M',       '2015-01-01', 3600),
+      fetchFREDSeries('DFEDTARU',     '2015-01-01', 3600),
+      fetchFREDSeries('DFEDTARL',     '2015-01-01', 3600),
+      fetchFREDSeries('SOFR',         '2018-04-01', 3600),
+      fetchFREDSeries('BAMLH0A0HYM2', '2015-01-01', 3600),
+      fetchFREDSeries('BAMLC0A0CM',   '2015-01-01', 3600),
+      fetchFREDSeries('DFII10',       '2015-01-01', 3600),
+      fetchFREDSeries('T10YIE',       '2015-01-01', 3600),
       fetchFREDSeries('USREC',        '2015-01-01', 86400),
-      fetchYahooFinanceDaily('^MOVE', '5y', 21600).catch(() => new Map<string, number>()),
+      fetchYahooFinanceDaily('^MOVE', '5y', 3600).catch(() => new Map<string, number>()),
       fetchYahooFinanceQuote('^MOVE').catch(() => null),
     ])
 
@@ -374,7 +374,7 @@ export async function GET() {
     }
 
     return NextResponse.json(data, {
-      headers: { 'Cache-Control': 's-maxage=21600, stale-while-revalidate=43200' },
+      headers: { 'Cache-Control': 's-maxage=3600, stale-while-revalidate=7200' },
     })
   } catch (err) {
     console.error('[/api/global/rates]', err)

@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server'
 import { fetchFREDLatest } from '@/lib/api/fred'
+import { latestYoY } from '@/lib/calc/series-stats'
 
 export interface MacroData {
   fedFundsLower: number
@@ -27,53 +28,39 @@ export async function GET() {
     const [fedLower, fedUpper, cpiObs, m2Obs, tenYObs, pceObs, dxyObs] = await Promise.all([
       fetchFREDLatest('DFEDTARL', 1),   // Fed funds target lower bound (daily)
       fetchFREDLatest('DFEDTARU', 1),   // Fed funds target upper bound (daily)
-      fetchFREDLatest('CPIAUCSL', 14),  // CPI — need 13 months for YoY
-      fetchFREDLatest('M2SL', 14),      // M2 — need 13 months for YoY
+      fetchFREDLatest('CPIAUCSL', 15),  // CPI: 13 months for YoY, plus spare for gaps
+      fetchFREDLatest('M2SL', 15),      // M2
       fetchFREDLatest('DGS10', 5),      // 10Y yield (daily, skip weekends)
-      fetchFREDLatest('PCEPI', 14),     // PCE Price Index — 13 months for YoY
-      fetchFREDLatest('DTWEXBGS', 5),   // Broad dollar index (DXY proxy, weekly)
+      fetchFREDLatest('PCEPI', 15),     // PCE price index
+      fetchFREDLatest('DTWEXBGS', 5),   // Fed's broad trade-weighted dollar index (not the DXY)
     ])
 
     // Fed funds range
     const fedFundsLower = fedLower[0]?.value ?? 0
     const fedFundsUpper = fedUpper[0]?.value ?? 0
 
-    // CPI YoY: latest vs 12 months prior
-    const cpiLatest = cpiObs[0]
-    const cpiPrior = cpiObs[12]
-    const cpiYoY = cpiLatest && cpiPrior
-      ? ((cpiLatest.value - cpiPrior.value) / cpiPrior.value) * 100
-      : 0
-
-    // PCE YoY
-    const pceLatest = pceObs[0]
-    const pcePrior = pceObs[12]
-    const pceYoY = pceLatest && pcePrior
-      ? ((pceLatest.value - pcePrior.value) / pcePrior.value) * 100
-      : 0
-
-    // M2 YoY
+    // Year-on-year, matched on the same month a year earlier. Counting 12 rows
+    // back goes wrong when a month was never published (US CPI, October 2025).
+    const cpi = latestYoY(cpiObs)
+    const pce = latestYoY(pceObs)
+    const m2 = latestYoY(m2Obs)
     const m2Latest = m2Obs[0]
-    const m2Prior = m2Obs[12]
-    const m2YoY = m2Latest && m2Prior
-      ? ((m2Latest.value - m2Prior.value) / m2Prior.value) * 100
-      : 0
 
     // 10Y yield — most recent available
     const tenY = tenYObs[0]
 
-    // DXY (broad) — most recent available
+    // Broad dollar index — most recent available
     const dxyLatest = dxyObs[0]
 
     const data: MacroData = {
       fedFundsLower,
       fedFundsUpper,
-      cpiYoY: Math.round(cpiYoY * 10) / 10,
-      cpiDate: cpiLatest?.date ?? '',
-      pceYoY: Math.round(pceYoY * 10) / 10,
-      pceDate: pceLatest?.date ?? '',
+      cpiYoY: Math.round((cpi?.value ?? 0) * 10) / 10,
+      cpiDate: cpi?.date ?? '',
+      pceYoY: Math.round((pce?.value ?? 0) * 10) / 10,
+      pceDate: pce?.date ?? '',
       m2Billions: m2Latest?.value ?? 0,
-      m2YoY: Math.round(m2YoY * 10) / 10,
+      m2YoY: Math.round((m2?.value ?? 0) * 10) / 10,
       m2Date: m2Latest?.date ?? '',
       tenYearYield: tenY?.value ?? 0,
       tenYearDate: tenY?.date ?? '',
