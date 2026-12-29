@@ -4,10 +4,8 @@ import './globals.css'
 import { QueryProvider } from '@/providers/QueryProvider'
 import { ThemeProvider } from '@/providers/ThemeProvider'
 import { WebSocketProvider } from '@/providers/WebSocketProvider'
-import { NotificationProvider } from '@/providers/NotificationProvider'
 import { display } from '@/components/home/fonts'
 import { Shell } from '@/components/layout/Shell'
-import { RegisterSW } from '@/components/layout/RegisterSW'
 
 const inter = Inter({
   subsets: ['latin'],
@@ -61,13 +59,10 @@ export default function RootLayout({
   return (
     <html lang="en" className={`${inter.variable} ${jetbrainsMono.variable} ${display.variable}`}>
       <body className="bg-page text-ink min-h-screen">
-        <RegisterSW />
         <QueryProvider>
           <ThemeProvider>
             <WebSocketProvider>
-              <NotificationProvider>
-                <Shell>{children}</Shell>
-              </NotificationProvider>
+              <Shell>{children}</Shell>
             </WebSocketProvider>
           </ThemeProvider>
         </QueryProvider>

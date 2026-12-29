@@ -1,14 +1,12 @@
 'use client'
 import Link from 'next/link'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo } from 'react'
 import type { Series } from '@/app/api/markets/history/route'
-import { NotificationPanel } from '@/components/layout/NotificationPanel'
 import { useMarketHistory } from '@/hooks/useMarketHistory'
 import { useMarkets } from '@/hooks/useMarkets'
 import { usePrice } from '@/hooks/usePrice'
 import { useWebSocket } from '@/hooks/useWebSocket'
 import { deriveMoves, formatLevel, formatMoveSize, INSTRUMENT_BY_ID, type InstrumentId } from '@/lib/markets/instruments'
-import { useNotifications } from '@/providers/NotificationProvider'
 
 /** In order of importance: the bar shows as many as fit. */
 const TICKERS: Array<{ id: InstrumentId; label: string }> = [
@@ -43,42 +41,12 @@ function Trace({ series }: { series: Series | undefined }) {
   )
 }
 
-function BellIcon() {
-  return (
-    <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
-      <path d="M13.73 21a2 2 0 0 1-3.46 0" />
-    </svg>
-  )
-}
-
 export function TopBar() {
   const { price, changePercent } = usePrice()
   const { connectionStatus } = useWebSocket()
   const { data: markets, isError: marketsFailed } = useMarkets()
   const { data: history } = useMarketHistory()
-  const { lastFiredAt } = useNotifications()
   const live = connectionStatus === 'live'
-
-  const [isPanelOpen, setIsPanelOpen] = useState(false)
-  const bellRef = useRef<HTMLDivElement>(null)
-
-  // Close the panel on a click outside it, or Escape
-  useEffect(() => {
-    if (!isPanelOpen) return
-    const away = (e: MouseEvent) => {
-      if (!bellRef.current?.contains(e.target as Node)) setIsPanelOpen(false)
-    }
-    const escape = (e: KeyboardEvent) => e.key === 'Escape' && setIsPanelOpen(false)
-    document.addEventListener('mousedown', away)
-    document.addEventListener('keydown', escape)
-    return () => {
-      document.removeEventListener('mousedown', away)
-      document.removeEventListener('keydown', escape)
-    }
-  }, [isPanelOpen])
-
-  const hasRecentAlert = lastFiredAt !== null && Date.now() - lastFiredAt < 60 * 60_000
 
   const tickers = TICKERS.map(({ id, label }) => {
     const inst = INSTRUMENT_BY_ID[id]
@@ -118,19 +86,6 @@ export function TopBar() {
       >
         <span aria-hidden className={`size-2 rounded-full ${live ? 'live-dot bg-up' : 'border border-white/60'}`} />
         <span className="sr-only xl:not-sr-only">{live ? 'Bitcoin live' : 'Bitcoin delayed'}</span>
-      </div>
-
-      <div className="relative flex-shrink-0" ref={bellRef}>
-        <button
-          onClick={() => setIsPanelOpen((v) => !v)}
-          aria-expanded={isPanelOpen}
-          aria-label="Notification settings"
-          className={`relative grid size-10 place-items-center rounded-full text-white transition-colors focus-visible:outline-2 focus-visible:outline-white ${isPanelOpen ? 'bg-white/22' : 'bg-white/10 hover:bg-white/18'}`}
-        >
-          <BellIcon />
-          {hasRecentAlert && <span className="absolute top-2 right-2.5 size-2 rounded-full bg-serious" />}
-        </button>
-        {isPanelOpen && <NotificationPanel />}
       </div>
     </header>
   )
