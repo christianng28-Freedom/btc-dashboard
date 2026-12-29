@@ -3,7 +3,7 @@ import { useMemo } from 'react'
 import { ScoreDial, ScoreTile } from '@/components/dashboard/ScoreScale'
 import { Figure, monthYear, shortDate } from '@/components/home/ui'
 import { keyFigure } from '@/components/look/KeyFigures'
-import { dated, dollars, latest, moveOver, ridge, shortDollars, since, yearsAgo } from '@/components/look/series'
+import { axisDollars, dated, dollars, latest, moveOver, ridge, shortDollars, since, yearsAgo } from '@/components/look/series'
 import { Group, TabPage } from '@/components/look/TabPage'
 import { ChartTile, pct, stateOf, Tile, TONES, Waiting } from '@/components/look/tiles'
 import { type Point, TimeChart } from '@/components/look/TimeChart'
@@ -15,7 +15,7 @@ import { useMacroCharts } from '@/hooks/useMacroCharts'
 import { useMacroData } from '@/hooks/useMacroData'
 import { calcFundamentalScore } from '@/lib/calc/fundamental-scores'
 import { SCORE_ZONES } from '@/lib/calc/score-label'
-import { sentence } from '@/lib/format'
+import { axisPercent, sentence } from '@/lib/format'
 import { CALENDAR } from '@/lib/markets/calendar'
 
 const percent = (v: number) => `${v.toFixed(1)}%`
@@ -217,7 +217,7 @@ export default function FundamentalPage() {
           chartLabel="Bitcoin held in open futures bets"
           height={210}
           format={(v) => `${Math.round(v).toLocaleString('en-GB')} BTC`}
-          axis={(v) => `${(v / 1000).toFixed(0)}k`}
+          axis={(v) => `${v / 1000}k`}
           note="The chart counts bitcoin held in open futures bets, over the 100 days the exchange gives out. A pile-up makes sharp moves likelier."
           source="Bybit, or Binance when Bybit is unavailable"
         />
@@ -270,7 +270,7 @@ export default function FundamentalPage() {
           detail={meeting && `Next decision ${shortDate(meeting.date)}, ${wait === 0 ? 'today' : `in ${wait} days`}`}
           lines={[{ name: 'Fed funds', data: cut(s.upper), kind: 'step' }]}
           format={percent2}
-          axis={(v) => `${v}%`}
+          axis={axisPercent}
           source="FRED"
           sourceHref="https://fred.stlouisfed.org/series/DFEDTARU"
         />
@@ -284,7 +284,7 @@ export default function FundamentalPage() {
           lines={[{ name: '10-year yield', data: cut(s.ten) }]}
           marks={[{ y: 5, label: 'High, 5%' }, { y: 3, label: 'Neutral, 3%' }]}
           format={percent2}
-          axis={(v) => `${v}%`}
+          axis={axisPercent}
           note="A high yield on safe bonds makes Bitcoin, which pays nothing, harder to hold."
           source="FRED"
           sourceHref="https://fred.stlouisfed.org/series/DGS10"
@@ -301,7 +301,7 @@ export default function FundamentalPage() {
           zero
           height={250}
           format={percent}
-          axis={(v) => `${v}%`}
+          axis={axisPercent}
           note="Change in prices on a year earlier."
           source="FRED"
           sourceHref="https://fred.stlouisfed.org/series/CPIAUCSL"
@@ -318,8 +318,8 @@ export default function FundamentalPage() {
           gutter={50}
           height={130}
           format={pct}
-          axis={(v) => `${v}%`}
-          second={{ label: 'Bitcoin price', lines: [{ name: 'Bitcoin', data: cut(s.btc), color: '#ffb14d' }], format: (v) => dollars(Math.round(v)), axis: shortDollars, height: 120, log: true }}
+          axis={axisPercent}
+          second={{ label: 'Bitcoin price', lines: [{ name: 'Bitcoin', data: cut(s.btc), color: '#ffb14d' }], format: (v) => dollars(Math.round(v)), axis: axisDollars, height: 120, log: true }}
           note="More money in the system has tended to help Bitcoin."
           source="FRED for M2, Yahoo Finance for Bitcoin"
           sourceHref="https://fred.stlouisfed.org/series/M2SL"

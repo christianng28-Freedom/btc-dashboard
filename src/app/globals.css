@@ -191,12 +191,14 @@ body {
   background: linear-gradient(160deg, color-mix(in oklab, var(--sky-mid) 72%, #131d36), color-mix(in oklab, var(--sky-mid) 24%, #111a30));
 }
 .ticker-fade { mask-image: linear-gradient(to right, #000 calc(100% - 3rem), transparent); }
-.live-dot { box-shadow: 0 0 0 0 color-mix(in oklab, var(--up) 70%, transparent); animation: live-ping 2.4s ease-out infinite; }
-@keyframes live-ping { 70%, 100% { box-shadow: 0 0 0 8px transparent; } }
+/* Grown and faded rather than drawn as a shadow, which would repaint the page on every frame */
+.live-dot { position: relative; }
+.live-dot::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: color-mix(in oklab, var(--up) 70%, transparent); animation: live-ping 2.4s ease-out infinite; }
+@keyframes live-ping { 70%, 100% { transform: scale(3); opacity: 0; } }
 .shimmer { background: linear-gradient(100deg, rgb(255 255 255 / 0.05) 35%, rgb(255 255 255 / 0.13) 50%, rgb(255 255 255 / 0.05) 65%) 0 0 / 220% 100%; animation: shimmer 1.6s linear infinite; }
 @keyframes shimmer { from { background-position: 120% 0; } to { background-position: -100% 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .live-dot, .shimmer { animation: none; }
+  .live-dot::after, .shimmer { animation: none; }
   .nav-glide, .app-shell { transition: none; }
 }
 

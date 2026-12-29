@@ -8,7 +8,7 @@ import { Group, TabPage } from '@/components/look/TabPage'
 import { ChartTile, stateOf, Tile, Waiting } from '@/components/look/tiles'
 import { useSpan } from '@/components/look/useSpan'
 import { useRatesData } from '@/hooks/useRatesData'
-import { signed } from '@/lib/format'
+import { axisNumber, axisPercent, signed } from '@/lib/format'
 import { CALENDAR } from '@/lib/markets/calendar'
 
 const two = (v: number) => `${v.toFixed(2)}%`
@@ -90,7 +90,7 @@ export default function RatesPage() {
           ]}
           height={200}
           format={two}
-          axis={(v) => `${v}%`}
+          axis={axisPercent}
           zero
           source="FRED: DFEDTARU and DFEDTARL"
           sourceHref="https://fred.stlouisfed.org/series/DFEDTARU"
@@ -104,7 +104,7 @@ export default function RatesPage() {
           lines={[{ name: '10-year', data: cut(key?.y10), kind: 'area' }]}
           height={200}
           format={two}
-          axis={(v) => `${v}%`}
+          axis={axisPercent}
           marks={[{ y: 5, label: '5%, high' }, { y: 3, label: '3%, neutral' }]}
           note="The benchmark other assets are priced against. A high yield makes Bitcoin and growth stocks harder to justify."
           source="FRED: DGS10"
@@ -162,7 +162,7 @@ export default function RatesPage() {
           ]}
           height={220}
           format={(v) => signed(v, 2)}
-          axis={(v) => signed(v, 1)}
+          axis={signed}
           zones={[{ from: -99, to: 0, label: 'Inverted', color: '#ff8a5c' }]}
           bands={data?.recessionBands}
           bandLabel="Recession"
@@ -197,7 +197,7 @@ export default function RatesPage() {
           ]}
           height={280}
           format={two}
-          axis={(v) => `${v}%`}
+          axis={axisPercent}
           source="FRED: DFEDTARU, DGS2, DGS10, DGS20, DGS30 and SOFR"
         />
       </Group>
@@ -216,7 +216,7 @@ export default function RatesPage() {
           ]}
           height={200}
           format={two}
-          axis={(v) => `${v}%`}
+          axis={axisPercent}
           marks={[{ y: 3.5, label: 'High yield is tight below 3.5%' }, { y: 6, label: 'Wide above 6%' }, { y: 9, label: 'Extreme above 9%' }]}
           note="The extra yield investors ask to lend to companies. It widens when they are worried."
           source="FRED: BAMLH0A0HYM2 and BAMLC0A0CM"
@@ -231,7 +231,7 @@ export default function RatesPage() {
           lines={[{ name: 'MOVE', data: cut(data?.move.history) }]}
           height={200}
           format={(v) => v.toFixed(1)}
-          axis={(v) => String(v)}
+          axis={axisNumber}
           zones={[
             { from: 0, to: 60, label: 'Calm, below 60', color: '#3fcbb7' },
             { from: 60, to: 100, label: 'Elevated', color: '#ffc27a' },
@@ -252,7 +252,7 @@ export default function RatesPage() {
           lines={[{ name: 'Real yield', data: cut(data?.realRates.tipsReal10y), kind: 'area' }]}
           height={200}
           format={two}
-          axis={(v) => `${v}%`}
+          axis={axisPercent}
           marks={[{ y: 0, label: '0% real' }]}
           note="What a lender earns after inflation. Rising real yields weigh on gold and Bitcoin."
           source="FRED: DFII10"
@@ -267,7 +267,7 @@ export default function RatesPage() {
           lines={[{ name: 'Breakeven', data: cut(data?.realRates.breakeven10y), kind: 'area' }]}
           height={200}
           format={two}
-          axis={(v) => `${v}%`}
+          axis={axisPercent}
           marks={[{ y: 2, label: 'Fed’s 2% goal' }]}
           note="The 10-year breakeven. Real yield plus breakeven is roughly the ordinary yield."
           source="FRED: T10YIE"

@@ -1,7 +1,6 @@
 'use client'
 import { memo, useMemo, useRef } from 'react'
 import type { OHLCV } from '@/lib/types'
-import { candleDate } from '@/components/look/series'
 import { dayMonth } from './dates'
 import { DOWN, UP } from '../theme'
 import type { Values } from './lines'
@@ -48,7 +47,8 @@ export const Strip = memo(function Strip({ candles, fast, slow, range, onMove }:
     }
 
     // Years where there are any, otherwise a few days
-    const years = candles.flatMap((c, i) => (i && candleDate(c.time).slice(0, 4) !== candleDate(candles[i - 1].time).slice(0, 4) ? [{ at: x(i) / W, text: candleDate(c.time).slice(0, 4) }] : []))
+    const year = (i: number) => new Date(candles[i].time * 1000).getUTCFullYear()
+    const years = candles.flatMap((_, i) => (i && year(i) !== year(i - 1) ? [{ at: x(i) / W, text: String(year(i)) }] : []))
     const ticks = years.length > 2 ? years : [0.1, 0.3, 0.5, 0.7, 0.9].map((at) => ({ at, text: dayMonth(candles[Math.round(at * (n - 1))].time) }))
     return { area: `M${points.join('L')}`, sides, ticks }
   }, [candles, fast, slow, n])

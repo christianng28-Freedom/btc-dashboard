@@ -202,8 +202,8 @@ export function PriceChart({ candles, shown, interval, onIntervalChange, years, 
       add(b.lower, 'rgba(201,211,232,0.7)', 1)
     }
     const both = on.includes(FAST.key) && on.includes(SLOW.key)
-    if (both) p.cloud.set(fast, slow, crosses(fast, slow), candles.map((c) => dayMonth(c.time, true)))
-    else p.cloud.set([], [], [], [])
+    if (both) p.cloud.set(fast, slow, crosses(fast, slow), (at) => dayMonth(candles[at].time, true))
+    else p.cloud.set([], [], [], () => '')
     return () => {
       // Gone already when the chart itself is being taken down
       if (parts.current !== p) return

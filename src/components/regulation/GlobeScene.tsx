@@ -15,6 +15,23 @@ const onSphere = ([lon, lat]: [number, number]) => {
   return [flat * Math.sin(lon * RAD), Math.sin(lat * RAD), flat * Math.cos(lon * RAD)] as const
 }
 
+type Direction = [number, number, number]
+
+/** The middle of an outline, as a direction from the centre of the globe. */
+function middleOf(ring: ReadonlyArray<readonly [number, number, number]>): Direction {
+  const sum = ring.reduce((s, p) => [s[0] + p[0], s[1] + p[1], s[2] + p[2]], [0, 0, 0])
+  const long = Math.hypot(...sum) || 1
+  return [sum[0] / long, sum[1] / long, sum[2] / long]
+}
+
+/** An outline as one flat list of x, y, z, with what it takes to tell when all of it is behind the globe. */
+function outline(ring: Array<[number, number]>) {
+  const points = ring.map(onSphere)
+  const middle = middleOf(points)
+  const reach = Math.min(...points.map((p) => p[0] * middle[0] + p[1] * middle[1] + p[2] * middle[2]))
+  return { at: new Float64Array(points.flat()), middle, hidden: reach > 0 ? -Math.sqrt(1 - Math.min(1, reach) ** 2) : -2 }
+}
+
 /** The world turning slowly, each country in the colour of its rules on Bitcoin. */
 export function GlobeScene({ lands, countries }: { lands: Land[]; countries: Country[] }) {
   const box = useRef<HTMLDivElement>(null)
@@ -28,15 +45,15 @@ export function GlobeScene({ lands, countries }: { lands: Land[]; countries: Cou
     const layers = [
       ...STANCES.map(({ tier, color }) => ({ color, rings: lands.filter((l) => known.get(l.id)?.tier === tier) })),
       { color: '#2f5d66', rings: lands.filter((l) => !known.has(l.id)) },
-    ].map((l) => ({ color: l.color, rings: l.rings.flatMap((land) => land.rings.map((ring) => ring.map(onSphere))) }))
+    ].map((l) => ({ color: l.color, rings: l.rings.flatMap((land) => land.rings.map(outline)) }))
+    // Where the points of the outline being drawn land, reused for every one
+    const seen = new Float64Array(Math.max(0, ...layers.flatMap((l) => l.rings.map((ring) => ring.at.length))))
     const labels = countries
       .filter((c) => NAMED.includes(c.name))
       .map((c) => {
         const land = lands.find((l) => l.id === c.numericCode)
         const largest = land?.rings.reduce((a, b) => (b.length > a.length ? b : a)).map(onSphere) ?? [onSphere(DOTS[c.numericCode])]
-        const sum = largest.reduce((s, p) => [s[0] + p[0], s[1] + p[1], s[2] + p[2]], [0, 0, 0])
-        const long = Math.hypot(...sum)
-        return { c, at: sum.map((v) => v / long) as [number, number, number], color: stanceOf(c.tier).color }
+        return { c, at: middleOf(largest), color: stanceOf(c.tier).color }
       })
 
     return runScene(box.current, canvas.current, started, (ctx, { w, h, small, age, lift, yaw, pitch, arrive, still }) => {
@@ -75,17 +92,25 @@ export function GlobeScene({ lands, countries }: { lands: Land[]; countries: Cou
       ctx.lineJoin = 'round'
       for (const { rings, color } of layers) {
         ctx.beginPath()
-        for (const ring of rings) {
-          const seen = ring.map(turn)
-          if (!seen.some((p) => p[2] > 0)) continue
-          seen.forEach(([x, y, z], i) => {
+        // This runs for some 10,000 points a frame, so it makes no objects on the way
+        for (const { at, middle, hidden } of rings) {
+          if (turn(middle)[2] < hidden) continue
+          let front = false
+          for (let i = 0; i < at.length; i += 3) {
+            const x = at[i] * cs + at[i + 2] * ss
+            const back = at[i + 2] * cs - at[i] * ss
+            const y = at[i + 1] * ct - back * st
+            const z = at[i + 1] * st + back * ct
+            if (z > 0) front = true
             // Points over the horizon slide to the edge, so the shape closes along it
-            const k = z > 0 ? 1 : 1 / (Math.hypot(x, y) || 1)
-            const [px, py] = [cx + x * k * r, cy - y * k * r]
-            if (i) ctx.lineTo(px, py)
-            else ctx.moveTo(px, py)
-          })
-          ctx.closePath()
+            const k = z > 0 ? r : r / (Math.sqrt(x * x + y * y) || 1)
+            seen[i] = cx + x * k
+            seen[i + 1] = cy - y * k
+          }
+          if (!front) continue
+          // An outline ends on the point it starts from. closePath would measure everything drawn so far, each time
+          ctx.moveTo(seen[0], seen[1])
+          for (let i = 3; i < at.length; i += 3) ctx.lineTo(seen[i], seen[i + 1])
         }
         ctx.fillStyle = color
         ctx.fill()

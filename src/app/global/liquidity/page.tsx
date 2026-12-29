@@ -14,7 +14,7 @@ const usd = (v: number) => {
   const size = Math.abs(v)
   return `${v < 0 ? '−' : ''}$${size >= 1000 ? `${(size / 1000).toFixed(2)}tn` : `${size.toFixed(size < 10 ? 1 : 0)}bn`}`
 }
-const short = (v: number) => (Math.abs(v) >= 1000 ? `$${+(v / 1000).toFixed(1)}tn` : v ? `$${Math.round(v)}bn` : '$0')
+const short = (v: number) => (Math.abs(v) >= 1000 ? `$${+(v / 1000).toFixed(2)}tn` : v ? `$${Math.round(v)}bn` : '$0')
 const btc = (v: number) => `$${Math.round(v).toLocaleString('en-GB')}`
 const btcShort = (v: number) => (v >= 1000 ? `$${v / 1000}k` : `$${v}`)
 const change = (now?: Point, then?: Point) => (now && then?.value ? ((now.value - then.value) / Math.abs(then.value)) * 100 : null)
@@ -192,7 +192,7 @@ export default function LiquidityPage() {
           gutter={50}
           span={data && [cut(data.usM2.yoy)[0].date, latest(data.usM2.yoy)!.date]}
           format={(v) => pct(v)}
-          axis={(v) => pct(v, 0)}
+          axis={pct}
           second={{ label: 'Bitcoin over the same period', lines: [{ name: 'Bitcoin', data: cut(data?.btcHistory).filter((p) => p.date <= (latest(data?.usM2.yoy)?.date ?? '')), color: '#ffb14d' }], format: btc, axis: btcShort, height: 110, log: true }}
           source="FRED: M2SL. Bitcoin weekly from Yahoo Finance"
         />
@@ -230,7 +230,7 @@ export default function LiquidityPage() {
           height={200}
           zero
           format={(v) => pct(v)}
-          axis={(v) => pct(v, 0)}
+          axis={pct}
           source="FRED: TOTBKCR and BUSLOANS"
         />
       </Group>

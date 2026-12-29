@@ -3,14 +3,10 @@ import {
   createContext,
   useCallback,
   useContext,
-  useEffect,
-  useRef,
   useState,
 } from 'react'
-import { useWebSocket } from '@/hooks/useWebSocket'
-import { useFearGreed } from '@/hooks/useFearGreed'
-import { useFundamentalData } from '@/hooks/useFundamentalData'
-import { useConvictionScore } from '@/hooks/useConvictionScore'
+import dynamic from 'next/dynamic'
+import { useMounted } from '@/hooks/useStoredState'
 import {
   loadSettings,
   saveSettings,
@@ -28,7 +24,10 @@ import {
   type NotificationCategory,
   type NotificationHistoryEntry,
 } from '@/lib/notifications'
-import { CALENDAR } from '@/lib/markets/calendar'
+
+// Watching for alerts takes Bitcoin's full history and every score, so neither the
+// code nor the data is loaded until this reader has allowed alerts
+const NotificationWatchers = dynamic(() => import('./NotificationWatchers').then((m) => m.NotificationWatchers), { ssr: false })
 
 interface NotificationContextValue {
   settings: NotificationSettings
@@ -58,9 +57,6 @@ export function useNotifications() {
   return useContext(NotificationContext)
 }
 
-// Price alert check: throttle to at most once every 10 seconds
-const PRICE_CHECK_INTERVAL_MS = 10_000
-
 export function NotificationProvider({ children }: { children: React.ReactNode }) {
   const [settings, setSettings] = useState<NotificationSettings>(() => {
     if (typeof window === 'undefined') return {
@@ -85,16 +81,6 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     if (typeof window === 'undefined') return []
     return loadHistory()
   })
-
-  // Refs for throttling and threshold crossing
-  const lastPriceCheckRef = useRef<number>(0)
-  const prevConvictionRef = useRef<number | null>(null)
-
-  // Live data
-  const { priceChangePercent } = useWebSocket()
-  const { current: fgCurrent } = useFearGreed()
-  const { data: fundData } = useFundamentalData()
-  const { score: convictionScore } = useConvictionScore()
 
   const updateSettings = useCallback((patch: Partial<NotificationSettings>) => {
     setSettings((prev) => {
@@ -164,143 +150,9 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
     [settings, cooldowns]
   )
 
-  // ── Price Alert ──────────────────────────────────────────────────────
-  useEffect(() => {
-    if (priceChangePercent === null) return
-    if (!settings.enabled || !settings.categories.price) return
-
-    const now = Date.now()
-    if (now - lastPriceCheckRef.current < PRICE_CHECK_INTERVAL_MS) return
-    lastPriceCheckRef.current = now
-
-    const absChange = Math.abs(priceChangePercent)
-    const threshold = settings.priceThreshold
-    if (absChange < threshold) return
-
-    const direction = priceChangePercent > 0 ? '▲' : '▼'
-    const sign = priceChangePercent > 0 ? '+' : ''
-    fireNotification(
-      `BTC ${direction} ${sign}${priceChangePercent.toFixed(1)}% Today`,
-      `Bitcoin has moved ${sign}${priceChangePercent.toFixed(2)}% from yesterday's close.`,
-      'price-alert',
-      'price'
-    )
-  }, [priceChangePercent, settings.enabled, settings.categories.price, settings.priceThreshold, fireNotification])
-
-  // ── Sentiment Extremes ───────────────────────────────────────────────
-  useEffect(() => {
-    if (!fgCurrent) return
-    if (!settings.enabled || !settings.categories.sentiment) return
-
-    const value = parseInt(fgCurrent.value, 10)
-    if (isNaN(value)) return
-
-    if (value < 20) {
-      fireNotification(
-        `Extreme Fear — F&G ${value}`,
-        `Market sentiment has entered extreme fear territory (${fgCurrent.value_classification}).`,
-        'sentiment',
-        'sentiment'
-      )
-    } else if (value > 80) {
-      fireNotification(
-        `Extreme Greed — F&G ${value}`,
-        `Market sentiment has entered extreme greed territory (${fgCurrent.value_classification}).`,
-        'sentiment',
-        'sentiment'
-      )
-    }
-  }, [fgCurrent, settings.enabled, settings.categories.sentiment, fireNotification])
-
-  // ── Funding Rate ─────────────────────────────────────────────────────
-  useEffect(() => {
-    if (!fundData) return
-    if (!settings.enabled || !settings.categories.funding) return
-
-    const rate = fundData.annualisedFundingRate
-    if (rate > 50) {
-      fireNotification(
-        `Funding Rate +${rate.toFixed(0)}% Ann.`,
-        `BTC perpetual funding is overheated — leveraged longs at elevated liquidation risk.`,
-        'funding',
-        'funding'
-      )
-    } else if (rate < -30) {
-      fireNotification(
-        `Funding Rate ${rate.toFixed(0)}% Ann.`,
-        `BTC perpetual funding is deeply negative — potential short squeeze conditions.`,
-        'funding',
-        'funding'
-      )
-    }
-  }, [fundData, settings.enabled, settings.categories.funding, fireNotification])
-
-  // ── Conviction Score ─────────────────────────────────────────────────
-  useEffect(() => {
-    if (convictionScore === null) return
-    if (!settings.enabled || !settings.categories.conviction) return
-
-    const prev = prevConvictionRef.current
-    prevConvictionRef.current = convictionScore
-
-    if (prev === null) return // skip first read — no crossing to detect
-
-    // Detect threshold crossings
-    const crossedBelow40 = prev >= 40 && convictionScore < 40
-    const crossedAbove70 = prev <= 70 && convictionScore > 70
-    const crossedAbove40From40 = prev < 40 && convictionScore >= 40
-
-    if (crossedBelow40) {
-      fireNotification(
-        `Conviction Score Below 40`,
-        `Overall score dropped to ${convictionScore.toFixed(0)} — bearish conditions detected.`,
-        'conviction',
-        'conviction'
-      )
-    } else if (crossedAbove70) {
-      fireNotification(
-        `Conviction Score Above 70`,
-        `Overall score rose to ${convictionScore.toFixed(0)} — bullish signal confirmed.`,
-        'conviction',
-        'conviction'
-      )
-    } else if (crossedAbove40From40) {
-      fireNotification(
-        `Conviction Score Recovered`,
-        `Overall score recovered to ${convictionScore.toFixed(0)} — conditions improving.`,
-        'conviction',
-        'conviction'
-      )
-    }
-  }, [convictionScore, settings.enabled, settings.categories.conviction, fireNotification])
-
-  // ── Economic Calendar ────────────────────────────────────────────────
-  useEffect(() => {
-    if (!settings.enabled || !settings.categories.economic) return
-
-    const checkCalendar = () => {
-      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date())
-      const todaysEvents = CALENDAR.filter((e) => e.date === today)
-
-      for (const event of todaysEvents) {
-        const key = `econ-${event.date}-${event.key}`
-        const what = event.category === 'fomc' ? event.description : `${event.description} for ${event.period}`
-        fireNotification(
-          `${event.event} today`,
-          `${what} is due at ${event.time} New York time.`,
-          key,
-          'economic'
-        )
-      }
-    }
-
-    checkCalendar()
-
-    // Re-check every 6 hours in case the app is left open across midnight
-    const interval = setInterval(checkCalendar, 6 * 3_600_000)
-    return () => clearInterval(interval)
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [settings.enabled, settings.categories.economic])
+  // The page arrives built without watchers, so they join after it has loaded
+  const mounted = useMounted()
+  const canAlert = mounted && settings.enabled && permissionStatus === 'granted'
 
   return (
     <NotificationContext.Provider
@@ -314,6 +166,7 @@ export function NotificationProvider({ children }: { children: React.ReactNode }
         recentNotifications,
       }}
     >
+      {canAlert && <NotificationWatchers settings={settings} fire={fireNotification} />}
       {children}
     </NotificationContext.Provider>
   )

@@ -89,7 +89,7 @@ export function ChartTile({
   children?: React.ReactNode
   chartLabel?: string
   /** A second chart on the same dates, below the first. */
-  second?: { label: string; lines: Line[]; format: (v: number) => string; axis?: (v: number) => string; height?: number; log?: boolean }
+  second?: { label: string; lines: Line[]; format: (v: number) => string; axis?: (v: number, digits: number) => string; height?: number; log?: boolean }
 } & Partial<Omit<React.ComponentProps<typeof TimeChart>, 'lines' | 'height' | 'label'>>) {
   return (
     <Tile tone={tone} className={className}>
@@ -108,7 +108,7 @@ export function ChartTile({
         <div className="mt-4">
           {state === 'ready' ? (
             <TimeChart
-              format={(v) => v.toLocaleString('en-GB')}
+              format={(v) => v.toLocaleString('en-GB', { maximumFractionDigits: 2 })}
               {...chart}
               label={chartLabel ?? label}
               height={height}

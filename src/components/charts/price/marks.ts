@@ -41,13 +41,13 @@ export class Cloud extends Mark {
   private fast: Values = []
   private slow: Values = []
   private found: Cross[] = []
-  private dates: string[] = []
+  private date: (at: number) => string = () => ''
 
-  set(fast: Values, slow: Values, found: Cross[], dates: string[]) {
+  set(fast: Values, slow: Values, found: Cross[], date: (at: number) => string) {
     this.fast = fast
     this.slow = slow
     this.found = found
-    this.dates = dates
+    this.date = date
     this.redraw()
   }
 
@@ -104,7 +104,7 @@ export class Cloud extends Mark {
         const x = f.x(c.at)
         const y = this.y((this.fast[c.at] + this.slow[c.at]) / 2)
         if (y == null || x < 0 || x > width) continue
-        const text = `${c.golden ? 'Golden' : 'Death'} cross, ${this.dates[c.at]}`
+        const text = `${c.golden ? 'Golden' : 'Death'} cross, ${this.date(c.at)}`
         const wide = ctx.measureText(text).width + 30
         const left = Math.min(Math.max(4, x - wide / 2), width - wide - 4)
         const named = left + wide <= edge

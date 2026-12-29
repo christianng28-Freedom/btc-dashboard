@@ -3,7 +3,7 @@ import { useDeferredValue, useMemo, useState } from 'react'
 import { buttonClass, Figure, Segmented } from '@/components/home/ui'
 import { CASES, CaseBars, type Risk, RISKS, SIZES, SizeTiles, WrongGuess } from '@/components/kelly/Results'
 import { Chip, NumberField, saveFile } from '@/components/look/fields'
-import { dollars, shortDollars } from '@/components/look/series'
+import { axisDollars, dollars, shortDollars } from '@/components/look/series'
 import { Group, TabPage } from '@/components/look/TabPage'
 import type { SceneRidge } from '@/components/look/TabScene'
 import { Tile } from '@/components/look/tiles'
@@ -188,7 +188,7 @@ export default function KellyPage() {
               log={log && end.p10 > 0}
               height={380}
               format={whole}
-              axis={shortDollars}
+              axis={axisDollars}
               marks={[{ y: portfolio, label: 'Where you start' }]}
             />
           </div>

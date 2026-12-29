@@ -1,4 +1,5 @@
 import type { OHLCV, TimeInterval } from '@/lib/types'
+import { yahooPrice } from '@/lib/api/yahoo-finance'
 import { aggregateWeekly } from '@/lib/calc/weekly'
 
 /**
@@ -60,10 +61,10 @@ async function fetchYahooBtcDaily(revalidate = 3600): Promise<OHLCV[]> {
     if (close == null || close <= 0) continue
     out.push({
       time: result.timestamp[i],
-      open: q.open[i] ?? close,
-      high: q.high[i] ?? close,
-      low: q.low[i] ?? close,
-      close,
+      open: yahooPrice(q.open[i] ?? close),
+      high: yahooPrice(q.high[i] ?? close),
+      low: yahooPrice(q.low[i] ?? close),
+      close: yahooPrice(close),
       volume: q.volume[i] ?? 0,
     })
   }

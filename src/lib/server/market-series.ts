@@ -1,5 +1,5 @@
 import { fetchFREDSeries } from '@/lib/api/fred'
-import { fetchYahooFinanceDaily } from '@/lib/api/yahoo-finance'
+import { fetchYahooFinanceDaily, yahooPrice } from '@/lib/api/yahoo-finance'
 import { toPoints, shiftDays, type Point } from '@/lib/calc/series-stats'
 import type { Instrument } from '@/lib/markets/instruments'
 
@@ -64,7 +64,7 @@ export async function loadYahooSeries(ticker: string): Promise<Point[]> {
   const byDate = new Map<string, number>()
   result.timestamp.forEach((ts, i) => {
     const close = closes[i]
-    if (close != null && isFinite(close)) byDate.set(day.format(ts * 1000), close)
+    if (close != null && isFinite(close)) byDate.set(day.format(ts * 1000), yahooPrice(close))
   })
 
   const { regularMarketPrice, regularMarketTime } = result.meta

@@ -1,7 +1,7 @@
 'use client'
 import { useMemo, useState } from 'react'
 import { buttonClass, Figure } from '@/components/home/ui'
-import { dated, dollars, shortDollars } from '@/components/look/series'
+import { axisDollars, dated, dollars, shortDollars } from '@/components/look/series'
 import { pct, Tile } from '@/components/look/tiles'
 import { TimeChart } from '@/components/look/TimeChart'
 import { type BacktestPeriod, type BacktestResult, STRATEGIES, type StrategyId, type Trade, useBacktest } from '@/hooks/useBacktest'
@@ -75,7 +75,7 @@ function Result({ r, log }: { r: BacktestResult; log: boolean }) {
         <p className="pb-0.5 text-base font-semibold text-white">{ahead ? '✓ The rule did better' : '✕ Holding did better'}</p>
       </div>
       <div className="mt-5">
-        <TimeChart lines={lines} label="Value of $10,000, following the rule and holding" format={shortDollars} height={220} log={log} />
+        <TimeChart lines={lines} label="Value of $10,000, following the rule and holding" format={shortDollars} axis={axisDollars} height={220} log={log} />
       </div>
       <dl className="mt-5 grid grid-cols-2 gap-x-6 gap-y-4 sm:grid-cols-4 2xl:grid-cols-8">
         {(

@@ -39,7 +39,7 @@ function buildRatios(btc: Map<string, number>, asset: Map<string, number>): Rati
   for (const { date, value: a } of thin(Array.from(asset, ([date, value]) => ({ date, value })).sort((x, y) => x.date.localeCompare(y.date)))) {
     const b = btc.get(date)
     if (b != null && a > 0) {
-      result.push({ date, ratio: b / a, btc: b, asset: a })
+      result.push({ date, ratio: Number((b / a).toPrecision(6)), btc: b, asset: a })
     }
   }
   return result

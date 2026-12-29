@@ -2,27 +2,11 @@ import { NextResponse } from 'next/server'
 
 const CM_BASE = 'https://community-api.coinmetrics.io/v4'
 
-export type NuplPhase =
-  | 'euphoria'
-  | 'belief'
-  | 'optimism'
-  | 'hope'
-  | 'capitulation'
-
-export interface NuplDataPoint {
+/** One day since 2011. NUPL is left out because it is worked out from MVRV: see useNuplData. */
+export interface MvrvPoint {
   time: number   // Unix seconds
   price: number
-  nupl: number
   mvrv: number   // market cap / realised cap
-  phase: NuplPhase
-}
-
-function getPhase(nupl: number): NuplPhase {
-  if (nupl >= 0.75) return 'euphoria'
-  if (nupl >= 0.5)  return 'belief'
-  if (nupl >= 0.25) return 'optimism'
-  if (nupl >= 0)    return 'hope'
-  return 'capitulation'
 }
 
 interface CmRow {
@@ -73,24 +57,17 @@ export async function GET() {
       pageCount++
     } while (nextPageToken && pageCount < MAX_PAGES)
 
-    const points: NuplDataPoint[] = allRows
+    const points: MvrvPoint[] = allRows
       .filter(
         (d) =>
           d.CapMVRVCur != null &&
           d.PriceUSD != null
       )
       .map((d) => {
-        const price = parseFloat(d.PriceUSD!)
-        const mvrv  = parseFloat(d.CapMVRVCur!)
-        // (market cap - realised cap) / market cap is the same as 1 - 1 / MVRV.
-        // Realised cap itself is a paid CoinMetrics metric; the ratio is free.
-        const nupl  = mvrv > 0 ? 1 - 1 / mvrv : 0
         return {
           time:  Math.floor(new Date(d.time).getTime() / 1000),
-          price,
-          nupl,
-          mvrv,
-          phase: getPhase(nupl),
+          price: Number(parseFloat(d.PriceUSD!).toPrecision(7)),
+          mvrv:  Number(parseFloat(d.CapMVRVCur!).toFixed(6)),
         }
       })
 

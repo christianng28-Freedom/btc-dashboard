@@ -27,9 +27,12 @@ export function calcBollinger(
   const bandwidths: number[] = []
 
   for (let i = period - 1; i < data.length; i++) {
-    const slice = closes.slice(i - period + 1, i + 1)
-    const mean = slice.reduce((a, b) => a + b, 0) / period
-    const variance = slice.reduce((sum, v) => sum + (v - mean) ** 2, 0) / period
+    let sum = 0
+    for (let k = i - period + 1; k <= i; k++) sum += closes[k]
+    const mean = sum / period
+    let squares = 0
+    for (let k = i - period + 1; k <= i; k++) squares += (closes[k] - mean) ** 2
+    const variance = squares / period
     const std = Math.sqrt(variance)
 
     const upper = mean + stdDevMult * std
@@ -42,8 +45,8 @@ export function calcBollinger(
     // Squeeze: bandwidth is below its lowest value in the last `squeezeLookback` candles
     let squeeze = false
     if (bandwidths.length >= squeezeLookback) {
-      const lookback = bandwidths.slice(-squeezeLookback)
-      const minBW = Math.min(...lookback.slice(0, -1)) // exclude current point
+      let minBW = Infinity
+      for (let k = bandwidths.length - squeezeLookback; k < bandwidths.length - 1; k++) minBW = Math.min(minBW, bandwidths[k]) // exclude current point
       squeeze = bandwidth <= minBW
     }
 

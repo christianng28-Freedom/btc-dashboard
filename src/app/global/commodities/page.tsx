@@ -7,10 +7,11 @@ import { Group, TabPage } from '@/components/look/TabPage'
 import { ChartTile, pct, PriceTile, stateOf } from '@/components/look/tiles'
 import { useSpan } from '@/components/look/useSpan'
 import { useCommoditiesData } from '@/hooks/useCommoditiesData'
+import { axisNumber } from '@/lib/format'
 import type { CommodityPrice } from '@/lib/types'
 
 const usd = (v: number) => {
-  const digits = v >= 1000 ? 0 : v >= 10 ? 2 : 3
+  const digits = v >= 1000 ? 0 : 2
   return `$${v.toLocaleString('en-GB', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`
 }
 const UNITS: Record<string, string> = { 'USD/troy oz': 'a troy ounce', 'USD/bbl': 'a barrel', 'USD/MMBtu': 'per million BTU', 'USD/lb': 'a pound', 'USD/MBF': 'per thousand board feet' }
@@ -90,7 +91,7 @@ export default function CommoditiesPage() {
           lines={[{ name: 'Ratio', data: cut(metals?.goldSilverRatio), kind: 'area' }]}
           height={118}
           format={(v) => v.toFixed(1)}
-          axis={(v) => String(v)}
+          axis={axisNumber}
           note="A high ratio has historically favoured silver."
         />
       </Group>
@@ -123,6 +124,7 @@ export default function CommoditiesPage() {
           ]}
           height={250}
           format={(v) => v.toFixed(0)}
+          axis={axisNumber}
           marks={[{ y: 100, label: 'Both start at 100' }]}
           note="Both prices set to 100 at the start, so the lines show percentage gains and losses."
           source="Yahoo Finance: gold futures and Bitcoin"
@@ -139,7 +141,7 @@ export default function CommoditiesPage() {
           lines={[{ name: 'Index', data: cut(ppi?.index), kind: 'area' }]}
           height={190}
           format={(v) => v.toFixed(1)}
-          axis={(v) => String(v)}
+          axis={axisNumber}
           source="FRED: PPIACO, not seasonally adjusted"
           sourceHref="https://fred.stlouisfed.org/series/PPIACO"
         />
@@ -152,7 +154,7 @@ export default function CommoditiesPage() {
           lines={[{ name: 'Change', data: cut(ppi?.yoy), kind: 'bars' }]}
           height={190}
           format={(v) => pct(v)}
-          axis={(v) => pct(v, 0)}
+          axis={pct}
           source="FRED: PPIACO"
           sourceHref="https://fred.stlouisfed.org/series/PPIACO"
         />

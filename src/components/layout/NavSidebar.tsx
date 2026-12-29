@@ -1,8 +1,10 @@
 'use client'
+import { useQueryClient } from '@tanstack/react-query'
 import Link from 'next/link'
 import { usePathname } from 'next/navigation'
 import { useLayoutEffect, useRef, useState } from 'react'
 import { TAB_GROUPS, TABS, tabFor, type TabLook } from '@/components/look/tabs'
+import { extendedHistory } from '@/hooks/useExtendedHistory'
 import { useMarkets } from '@/hooks/useMarkets'
 import { usePrice } from '@/hooks/usePrice'
 import { deriveMoves, formatLevel, formatMoveSize, INSTRUMENT_BY_ID, type InstrumentId } from '@/lib/markets/instruments'
@@ -61,10 +63,18 @@ function Mark() {
   )
 }
 
+/** Every tab about Bitcoin's price works from its full history. */
+const needsHistory = (tab: TabLook) => (tab.group === 'Bitcoin' || tab.group === 'Tools') && tab.id !== 'regulation'
+
 function Item({ tab, active, reading }: { tab: TabLook; active: boolean; reading?: Reading }) {
+  const client = useQueryClient()
+  // Starts the download as the pointer reaches the link, so the tab opens with its charts ready
+  const warm = needsHistory(tab) ? () => void client.prefetchQuery(extendedHistory) : undefined
   return (
     <Link
       href={tab.href}
+      onPointerEnter={warm}
+      onFocus={warm}
       title={reading ? `${tab.label}. ${reading.means}: ${reading.text}` : tab.label}
       aria-current={active ? 'page' : undefined}
       style={{ '--tint': tab.accent } as React.CSSProperties}

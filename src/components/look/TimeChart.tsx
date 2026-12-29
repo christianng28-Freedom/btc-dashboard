@@ -39,8 +39,8 @@ interface Props {
   /** What the chart shows, for screen readers. */
   label: string
   format: (v: number) => string
-  /** Axis labels, when they should be shorter than the readings. */
-  axis?: (v: number) => string
+  /** Axis labels, when they should be shorter than the readings. `digits` is how many decimals the gridlines need. */
+  axis?: (v: number, digits: number) => string
   height?: number
   /** Levels worth knowing, drawn when they fall inside the range shown. */
   marks?: Array<{ y: number; label: string }>
@@ -84,11 +84,15 @@ function lastBefore(times: number[], t: number): number {
 function niceTicks(lo: number, hi: number, count: number): number[] {
   const raw = (hi - lo) / Math.max(1, count)
   const power = 10 ** Math.floor(Math.log10(raw || 1))
-  const step = [1, 2, 2.5, 5, 10].map((k) => k * power).find((s) => s >= raw * 0.999) ?? raw
+  // Steps of 0.025 would need a third decimal
+  const step = (power === 0.01 ? [1, 2, 5, 10] : [1, 2, 2.5, 5, 10]).map((k) => k * power).find((s) => s >= raw * 0.999) ?? raw
   const out: number[] = []
-  for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + step * 1e-6; v += step) out.push(Math.abs(v) < step * 1e-6 ? 0 : v)
+  // Rounded, because 3 × 0.1 is 0.30000000000000004
+  for (let i = Math.ceil(lo / step - 1e-9); i * step <= hi + step * 1e-6; i++) out.push(Number((i * step).toPrecision(12)))
   return out
 }
+
+const decimals = (v: number) => (String(v).split('.')[1] ?? '').length
 
 function logTicks(lo: number, hi: number, count: number): number[] {
   const all: number[] = []
@@ -97,6 +101,11 @@ function logTicks(lo: number, hi: number, count: number): number[] {
   const tens = inside.filter((v) => Number.isInteger(Math.round(Math.log10(v) * 1e6) / 1e6))
   return inside.length > count + 1 && tens.length > 1 ? tens : inside
 }
+
+const format = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat('en-GB', { ...options, timeZone: 'UTC' })
+const MONTH = format({ month: 'short' })
+const MONTH_YEAR = format({ month: 'short', year: 'numeric' })
+const DATE = format({ day: 'numeric', month: 'short', year: 'numeric' })
 
 function timeTicks(from: number, to: number, width: number) {
   const a = new Date(from)
@@ -108,7 +117,7 @@ function timeTicks(from: number, to: number, width: number) {
     const t = Date.UTC(Math.floor(m / 12), m % 12, 1)
     if (t > to) break
     const d = new Date(t)
-    out.push({ t, label: d.getUTCMonth() ? d.toLocaleDateString('en-GB', { month: 'short', timeZone: 'UTC' }) : String(d.getUTCFullYear()) })
+    out.push({ t, label: d.getUTCMonth() ? MONTH.format(d) : String(d.getUTCFullYear()) })
   }
   return out
 }
@@ -117,7 +126,7 @@ function timeTicks(from: number, to: number, width: number) {
 function periodName(t: number, gap: number): string {
   const d = new Date(t)
   if (gap > 80) return `Q${Math.floor(d.getUTCMonth() / 3) + 1} ${d.getUTCFullYear()}`
-  return d.toLocaleDateString('en-GB', { day: gap > 26 ? undefined : 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
+  return (gap > 26 ? MONTH_YEAR : DATE).format(d)
 }
 
 export function TimeChart(props: Props) {
@@ -171,7 +180,8 @@ function Plot({ w, lines, ribbons = [], fit, inside, label, format, axis = forma
   if (log) [lo, hi] = [lo / 1.08, hi * 1.08]
   else [lo, hi] = [lo < 0 || (!bars && !(zero && lo === 0)) ? lo - room : lo, hi > 0 || !bars ? hi + room : hi]
   const ticks = log ? logTicks(lo, hi, height / 45) : niceTicks(lo, hi, Math.max(3, Math.round(height / 44)))
-  const LEFT = bare ? 0 : Math.max(gutter, ...ticks.map((t) => axis(t).length * 7.4 + 12))
+  const digits = Math.max(0, ...ticks.map(decimals))
+  const LEFT = bare ? 0 : Math.max(gutter, ...ticks.map((t) => axis(t, digits).length * 7.4 + 12))
   const latest = (l: (typeof drawn)[number]) => format(l.points[l.points.length - 1].value)
   const beside = Math.max(...drawn.map((l) => l.name.length + latest(l).length)) * 7.1 + 42
   // Too little room for names beside the lines: they go above instead
@@ -321,7 +331,7 @@ function Plot({ w, lines, ribbons = [], fit, inside, label, format, axis = forma
           {!bare && ticks.map((t) => (
             <g key={t}>
               <line x1={LEFT} x2={LEFT + plot} y1={y(t)} y2={y(t)} stroke="#fff" strokeOpacity={t === 0 && lo < 0 ? 0.42 : 0.1} />
-              <text x={LEFT - 8} y={y(t) + 4} textAnchor="end" className="fill-white/65 text-xs tabular-nums">{axis(t)}</text>
+              <text x={LEFT - 8} y={y(t) + 4} textAnchor="end" className="fill-white/65 text-xs tabular-nums">{axis(t, digits)}</text>
             </g>
           ))}
           {timeTicks(t0, t1, plot).map(({ t, label: name }) => (

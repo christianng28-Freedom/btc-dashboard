@@ -44,8 +44,14 @@ export function indexed(data: Point[]): Point[] {
   return base ? data.map((p) => ({ date: p.date, value: (p.value / base) * 100 })) : []
 }
 
-/** The date of a candle, whose time is in seconds. */
-export const candleDate = (time: number) => new Date(time * 1000).toISOString().slice(0, 10)
+const days = new Map<number, string>()
+
+/** The date of a candle, whose time is in seconds. Remembered, as a tab dates the same 4,000 candles for every line it draws. */
+export function candleDate(time: number): string {
+  let date = days.get(time)
+  if (!date) days.set(time, (date = new Date(time * 1000).toISOString().slice(0, 10)))
+  return date
+}
 
 /** Any figure on daily candles as dated points. */
 export const dated = <T extends { time: number }>(rows: T[], value: (row: T) => number): Point[] => rows.map((r) => ({ date: candleDate(r.time), value: value(r) }))
@@ -55,9 +61,14 @@ export const every = <T>(rows: T[], n: number): T[] => rows.filter((_, i) => (ro
 
 export const dollars = (v: number) => `$${v.toLocaleString('en-US', { maximumFractionDigits: v < 100 ? 2 : 0 })}`
 
-/** $50k, $1.2m, $3.5bn, $1.0tn. */
-export function shortDollars(v: number): string {
+/** $50k, $1.2m, $3.5bn, $1tn. */
+export const shortDollars = (v: number) => brief(v, 1)
+
+/** The same for chart axes, where a gridline at $1.25m must not read $1.3m. */
+export const axisDollars = (v: number) => brief(v, 2)
+
+function brief(v: number, digits: number): string {
   const [size, unit] = v >= 1e12 ? [1e12, 'tn'] : v >= 1e9 ? [1e9, 'bn'] : v >= 1e6 ? [1e6, 'm'] : v >= 1e3 ? [1e3, 'k'] : [1, '']
   const n = v / size
-  return `$${n.toLocaleString('en-US', { maximumFractionDigits: n >= 100 ? 0 : 1 })}${unit}`
+  return `$${n.toLocaleString('en-US', { maximumFractionDigits: digits === 1 && n >= 100 ? 0 : digits })}${unit}`
 }

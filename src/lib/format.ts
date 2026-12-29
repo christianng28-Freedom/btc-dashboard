@@ -53,5 +53,9 @@ export function signed(v: number, digits: number, unit = ''): string {
   return `${sign}${body}${unit}`
 }
 
+/** Chart axis labels, with only the decimals the gridlines need: 2.4%, 2.6%, or 97.5, 100.0. */
+export const axisPercent = (v: number, digits: number) => `${axisNumber(v, digits)}%`
+export const axisNumber = (v: number, digits: number) => `${v < 0 ? '\u2212' : ''}${Math.abs(v).toFixed(digits)}`
+
 /** "Extreme Fear" as "Extreme fear". */
 export const sentence = (text: string) => text.charAt(0) + text.slice(1).toLowerCase()

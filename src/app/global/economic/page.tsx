@@ -8,7 +8,7 @@ import { Group, TabPage } from '@/components/look/TabPage'
 import { ChartTile, pct, stateOf } from '@/components/look/tiles'
 import { useSpan } from '@/components/look/useSpan'
 import { useEconomicData } from '@/hooks/useEconomicData'
-import { signed } from '@/lib/format'
+import { axisNumber, axisPercent, signed } from '@/lib/format'
 
 const FRED = 'https://fred.stlouisfed.org/series/'
 const one = (v: number) => `${v.toFixed(1)}%`
@@ -100,7 +100,7 @@ export default function EconomicPage() {
           measure="Growth this quarter, at a yearly pace"
           value={now.gdpNow?.value}
           format={(v) => pct(v)}
-          axis={(v) => pct(v, 0)}
+          axis={pct}
           dial={{ from: -4, to: 8, zones: [{ to: 0, label: 'Shrinking', color: ORANGE }, { to: steady / 2, label: 'Slow', color: '#ffc27a' }, { to: steady * 1.5, label: 'Normal', color: '#86c4ff' }, { to: 8, label: 'Fast', color: TEAL }] }}
           detail={now.gdpNow && `Atlanta Fed estimate for the ${quarter(now.gdpNow.date)}. The Fed’s long-run pace is ${steady.toFixed(1)}%.`}
           checks={[
@@ -122,7 +122,7 @@ export default function EconomicPage() {
           measure="Chance of one in 12 months, from the yield curve"
           value={now.odds?.value}
           format={(v) => `${v.toFixed(v < 10 ? 1 : 0)}%`}
-          axis={(v) => `${v}%`}
+          axis={axisPercent}
           dial={{ from: 0, to: 100, zones: [{ to: 30, label: 'Low', color: TEAL }, { to: 100, label: 'Warning', color: ORANGE }] }}
           detail={now.odds && `New York Fed model, for ${monthYear(now.odds.date)}. It has passed 30% around every recession since 1968.`}
           checks={[
@@ -146,7 +146,7 @@ export default function EconomicPage() {
           measure="Chicago Fed financial conditions, 105 measures"
           value={now.conditions?.value}
           format={(v) => signed(v, 2)}
-          axis={(v) => signed(v, 1)}
+          axis={signed}
           dial={{ from: -1, to: 1, zones: [{ to: 0, label: 'Easier than usual', color: TEAL }, { to: 1, label: 'Tighter than usual', color: ORANGE }] }}
           detail={now.conditions && `${now.conditions.value < 0 ? 'Easier' : 'Tighter'} than ${rank}% of weeks since 1971. Zero is average.`}
           checks={[
@@ -187,7 +187,7 @@ export default function EconomicPage() {
           ]}
           height={270}
           format={one}
-          axis={(v) => `${v}%`}
+          axis={axisPercent}
           marks={[{ y: 2, label: 'Fed’s 2% goal' }]}
           source="FRED: CPIAUCSL, CPILFESL, PCEPILFE and PPIFIS (final demand, from November 2010)"
           sourceHref={`${FRED}CPIAUCSL`}
@@ -203,7 +203,7 @@ export default function EconomicPage() {
           detail={emp && `${signed(emp.latest.unemployment.change, 1, ' points')} on the month, ${monthYear(emp.latest.unemployment.date)}`}
           lines={[{ name: 'Unemployment', data: cut(emp?.unemployment), kind: 'area' }]}
           format={one}
-          axis={(v) => `${v}%`}
+          axis={axisPercent}
           marks={[{ y: 4, label: 'About 4% counts as full employment' }]}
           source="FRED: UNRATE, seasonally adjusted"
           sourceHref={`${FRED}UNRATE`}
@@ -245,6 +245,7 @@ export default function EconomicPage() {
           detail={emp && `Participation rate, ${signed(emp.latest.lfpr.change, 1, ' points')} on the month, ${monthYear(emp.latest.lfpr.date)}`}
           lines={[{ name: 'Participation', data: cut(emp?.lfpr), kind: 'area' }]}
           format={one}
+          axis={axisPercent}
           source="FRED: CIVPART, share of the civilian population"
           sourceHref={`${FRED}CIVPART`}
         />
@@ -259,7 +260,7 @@ export default function EconomicPage() {
           detail={out && `${out.latest.ism.value >= 0 ? 'Above zero, so growing' : 'Below zero, so shrinking'}. ${signed(out.latest.ism.change, 1)} on the month, ${monthYear(out.latest.ism.date)}`}
           lines={[{ name: 'Confidence', data: cut(out?.ismPmi), kind: 'area' }]}
           format={(v) => signed(v, 1)}
-          axis={(v) => signed(v, 0)}
+          axis={signed}
           marks={[{ y: 0, label: 'Neutral' }]}
           note={
             <>
@@ -281,7 +282,7 @@ export default function EconomicPage() {
           detail={out && monthYear(out.latest.industrialProd.date)}
           lines={[{ name: 'Production', data: cut(out?.industrialProdYoY), kind: 'area' }]}
           format={(v) => pct(v)}
-          axis={(v) => pct(v, v % 1 ? 1 : 0)}
+          axis={pct}
           clip
           source="FRED: INDPRO"
           sourceHref={`${FRED}INDPRO`}
@@ -294,7 +295,7 @@ export default function EconomicPage() {
           detail={out && `University of Michigan, ${signed(out.latest.michigan.change, 1)} on the month, ${monthYear(out.latest.michigan.date)}`}
           lines={[{ name: 'Sentiment', data: cut(out?.michiganSentiment), kind: 'area' }]}
           format={(v) => v.toFixed(1)}
-          axis={(v) => String(v)}
+          axis={axisNumber}
           source="FRED: UMCSENT"
           sourceHref={`${FRED}UMCSENT`}
         />
@@ -306,7 +307,7 @@ export default function EconomicPage() {
           detail={out && monthYear(out.latest.retailSales.date)}
           lines={[{ name: 'Retail sales', data: cut(out?.retailSalesMoM), kind: 'bars' }]}
           format={(v) => pct(v)}
-          axis={(v) => pct(v, v % 1 ? 1 : 0)}
+          axis={pct}
           clip
           source="FRED: RSXFS, advance estimate"
           sourceHref={`${FRED}RSXFS`}
@@ -327,7 +328,7 @@ export default function EconomicPage() {
           ]}
           height={200}
           format={(v) => signed(v, 2)}
-          axis={(v) => signed(v, 1)}
+          axis={signed}
           zones={[{ from: -99, to: 0, label: 'Inverted', color: '#ff8a5c' }]}
           note="The curve has usually inverted a year or more before past US recessions."
           source="FRED: T10Y2Y and T10Y3M"
@@ -342,7 +343,7 @@ export default function EconomicPage() {
           lines={[{ name: 'Activity', data: cut(lead?.cfnai), kind: 'bars' }]}
           height={200}
           format={(v) => signed(v, 2)}
-          axis={(v) => signed(v, 1)}
+          axis={signed}
           clip
           marks={[{ y: -0.7, label: 'Recession risk' }]}
           note="Combines 85 monthly indicators. Zero is the economy's usual pace, and three months below −0.7 has signalled recession."

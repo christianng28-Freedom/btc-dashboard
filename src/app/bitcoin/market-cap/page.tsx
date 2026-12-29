@@ -2,7 +2,7 @@
 import { useMemo } from 'react'
 import { Figure } from '@/components/home/ui'
 import { keyFigure } from '@/components/look/KeyFigures'
-import { candleDate, dated, dollars, shortDollars, since } from '@/components/look/series'
+import { axisDollars, candleDate, dated, dollars, shortDollars, since } from '@/components/look/series'
 import { Group, TabPage } from '@/components/look/TabPage'
 import { ChartTile, pct, type State, Tile } from '@/components/look/tiles'
 import type { Point, Ribbon } from '@/components/look/TimeChart'
@@ -151,6 +151,7 @@ export default function MarketCapPage() {
           fit
           height={420}
           format={shortDollars}
+          axis={axisDollars}
           marks={[{ y: 2e12, label: '$2tn' }, { y: 5e12, label: '$5tn' }, { y: 2e13, label: '$20tn' }]}
           note="The curve is a power law, run on to the start of 2028. The bands show how far the price has usually strayed from it. A fit to the past, not a forecast."
           source="Yahoo Finance prices, supply worked out from the halving schedule"

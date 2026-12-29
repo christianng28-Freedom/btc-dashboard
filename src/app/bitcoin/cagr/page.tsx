@@ -3,7 +3,7 @@ import { useMemo, useState } from 'react'
 import { mix } from '@/components/home/color'
 import { buttonClass, fieldClass, Figure, Segmented } from '@/components/home/ui'
 import { Chip, NumberField, saveFile } from '@/components/look/fields'
-import { dollars, shortDollars } from '@/components/look/series'
+import { axisDollars, dollars, shortDollars } from '@/components/look/series'
 import { Group, TabPage } from '@/components/look/TabPage'
 import type { SceneRidge } from '@/components/look/TabScene'
 import { Tile } from '@/components/look/tiles'
@@ -164,7 +164,7 @@ export default function CagrPage() {
             {empty ? (
               <p className="flex h-[380px] items-center justify-center text-sm text-white/80">Enter how much bitcoin you hold to see what it could become.</p>
             ) : (
-              <TimeChart lines={lines} label={`${view} at each growth rate`} format={whole} axis={shortDollars} height={380} log={log} marks={[{ y: MILLION, label: '$1m' }]} />
+              <TimeChart lines={lines} label={`${view} at each growth rate`} format={whole} axis={axisDollars} height={380} log={log} marks={[{ y: MILLION, label: '$1m' }]} />
             )}
           </div>
         </Tile>

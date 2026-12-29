@@ -19,6 +19,8 @@ const jetbrainsMono = JetBrains_Mono({
   subsets: ['latin'],
   variable: '--font-mono',
   display: 'swap',
+  // Nothing on the main tabs is set in it, so it loads only where it is used
+  preload: false,
 })
 
 export const metadata: Metadata = {

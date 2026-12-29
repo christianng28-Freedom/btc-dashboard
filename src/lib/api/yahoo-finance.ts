@@ -6,6 +6,9 @@
 
 const YF_BASE = 'https://query1.finance.yahoo.com/v8/finance/chart'
 
+/** Yahoo stores prices as 32-bit numbers, so 465.864 arrives as 465.864013671875. Seven digits are all it knows. */
+export const yahooPrice = (v: number) => Number(v.toPrecision(7))
+
 interface YahooChartResponse {
   chart: {
     result: Array<{
@@ -69,7 +72,7 @@ export async function fetchYahooFinanceDaily(
     const close = closes[i]
     if (close != null && !isNaN(close)) {
       const date = new Date(timestamps[i] * 1000).toISOString().split('T')[0]
-      map.set(date, close)
+      map.set(date, yahooPrice(close))
     }
   }
   return map

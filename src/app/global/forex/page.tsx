@@ -7,6 +7,7 @@ import { ChartTile, pct, PriceTile, stateOf, Tile } from '@/components/look/tile
 import type { Point } from '@/components/look/TimeChart'
 import { useSpan } from '@/components/look/useSpan'
 import { useForexData } from '@/hooks/useForexData'
+import { axisNumber } from '@/lib/format'
 import type { ForexPair } from '@/lib/types'
 
 const rate = (v: number) => v.toFixed(v >= 20 ? 2 : 4)
@@ -152,7 +153,7 @@ export default function ForexPage() {
           ]}
           height={240}
           format={(v) => v.toFixed(1)}
-          axis={(v) => String(v)}
+          axis={axisNumber}
           source="ICE, through Yahoo Finance"
         />
       </Group>
@@ -178,6 +179,7 @@ export default function ForexPage() {
           ]}
           height={230}
           format={(v) => v.toFixed(0)}
+          axis={axisNumber}
           marks={[{ y: 100, label: 'Both start at 100' }]}
           note="They often move in opposite directions: a rising dollar tends to weigh on Bitcoin."
           source="Yahoo Finance"

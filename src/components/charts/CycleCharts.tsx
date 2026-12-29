@@ -1,6 +1,6 @@
 'use client'
 import { useMemo } from 'react'
-import { candleDate, dated, dollars, every, shortDollars } from '@/components/look/series'
+import { axisDollars, candleDate, dated, dollars, every } from '@/components/look/series'
 import { ChartTile, type State } from '@/components/look/tiles'
 import type { Ribbon } from '@/components/look/TimeChart'
 import type { Cut } from '@/components/look/useSpan'
@@ -45,7 +45,7 @@ export function PiCycle({ candles, cut, state, className }: Props) {
       height={230}
       gutter={56}
       format={dollars}
-      axis={shortDollars}
+      axis={axisDollars}
       events={PI_CYCLE_TOP_DATES.map((date) => ({ date, label: `${date.slice(0, 4)} top` }))}
       second={{ label: 'Gap between the two averages', lines: [{ name: 'Gap', data: gap, kind: 'area', color: '#c3b4ff' }], format: (v) => `${v.toFixed(0)}%`, height: 110 }}
       note="When the 111-day average has risen above twice the 350-day average, a cycle top has been days away."
@@ -81,7 +81,7 @@ export function TwoYearAverage({ candles, cut, state, className }: Props) {
       log
       height={400}
       format={dollars}
-      axis={shortDollars}
+      axis={axisDollars}
       note="The lower line is the average price of the past two years. The upper line is five times that."
       source="Yahoo Finance"
     />
@@ -122,7 +122,7 @@ export function Rainbow({ candles, cut, state, className }: Props) {
       log
       height={380}
       format={dollars}
-      axis={shortDollars}
+      axis={axisDollars}
       note="A trend fitted to all of Bitcoin’s history, with bands above and below it. The names are a long-running joke, not advice."
       source="Yahoo Finance"
     />
@@ -167,7 +167,7 @@ export function LongAverage({ candles, cut, state, className }: Props) {
       log
       height={320}
       format={dollars}
-      axis={shortDollars}
+      axis={axisDollars}
       note="The bands are fixed distances from the 200-week average, which Bitcoin has seldom spent long below."
       source="Yahoo Finance"
     />

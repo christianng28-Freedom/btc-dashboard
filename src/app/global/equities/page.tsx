@@ -8,6 +8,7 @@ import { Group, TabPage } from '@/components/look/TabPage'
 import { ChartTile, pct, PriceTile, stateOf, Tile, Waiting } from '@/components/look/tiles'
 import { useSpan } from '@/components/look/useSpan'
 import { useEquitiesData } from '@/hooks/useEquitiesData'
+import { axisNumber } from '@/lib/format'
 import type { GlobalEquityIndex } from '@/lib/types'
 
 const level = (v: number) => v.toLocaleString('en-GB', { minimumFractionDigits: v < 1000 ? 2 : 0, maximumFractionDigits: v < 1000 ? 2 : 0 })
@@ -150,7 +151,7 @@ export default function EquitiesPage() {
           lines={[{ name: 'VIX', data: cut(vix?.history) }]}
           height={230}
           format={(v) => v.toFixed(1)}
-          axis={(v) => String(v)}
+          axis={axisNumber}
           zones={[
             { from: 0, to: 15, label: 'Very calm, below 15', color: '#3fcbb7' },
             { from: 15, to: 25, label: 'Normal', color: '#6aabff' },
